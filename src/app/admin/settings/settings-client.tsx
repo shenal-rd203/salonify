@@ -342,6 +342,8 @@ export default function SettingsClient({
                   <label htmlFor="settings-phone">Phone Number</label>
                   <input
                     id="settings-phone"
+                    type="tel"
+                    inputMode="tel"
                     required
                     value={phoneNumber}
                     onChange={(e) => setPhoneNumber(e.target.value)}
@@ -361,6 +363,8 @@ export default function SettingsClient({
                   <label htmlFor="settings-maps">Google Maps URL</label>
                   <input
                     id="settings-maps"
+                    type="url"
+                    inputMode="url"
                     placeholder="https://maps.google.com/?q=..."
                     value={mapsUrl}
                     onChange={(e) => setMapsUrl(e.target.value)}
@@ -370,6 +374,8 @@ export default function SettingsClient({
                   <label htmlFor="settings-logo">Logo URL (optional)</label>
                   <input
                     id="settings-logo"
+                    type="url"
+                    inputMode="url"
                     placeholder="https://..."
                     value={logoUrl}
                     onChange={(e) => setLogoUrl(e.target.value)}
@@ -389,7 +395,7 @@ export default function SettingsClient({
 
             <section className="settings-section">
               <h2>Booking Guardrails</h2>
-              <div className="inline-form-grid">
+              <div className="inline-form-grid-compact">
                 <div className="admin-field">
                   <label htmlFor="settings-notice">Min Notice (hours)</label>
                   <input
@@ -523,7 +529,11 @@ export default function SettingsClient({
               </div>
             </section>
 
-            <button type="submit" className="admin-btn-primary" disabled={busy}>
+            <button
+              type="submit"
+              className="admin-btn-primary admin-submit-btn"
+              disabled={busy}
+            >
               {busy ? "Saving…" : "Save Shop & Hours"}
             </button>
           </form>
@@ -607,7 +617,7 @@ export default function SettingsClient({
                 </div>
                 <button
                   type="submit"
-                  className="admin-btn-primary"
+                  className="admin-btn-primary admin-submit-btn"
                   disabled={busy}
                 >
                   + Add Service
@@ -704,6 +714,8 @@ export default function SettingsClient({
                     <label htmlFor="new-staff-avatar">Avatar URL (optional)</label>
                     <input
                       id="new-staff-avatar"
+                      type="url"
+                      inputMode="url"
                       placeholder="https://..."
                       value={newStaffAvatar}
                       onChange={(e) => setNewStaffAvatar(e.target.value)}
@@ -747,7 +759,7 @@ export default function SettingsClient({
                 </div>
                 <button
                   type="submit"
-                  className="admin-btn-primary"
+                  className="admin-btn-primary admin-submit-btn"
                   disabled={busy}
                 >
                   + Add Stylist

@@ -72,6 +72,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
   const requestRef = useRef<{ fingerprint: string; id: string } | null>(null);
   const submitting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -93,6 +94,12 @@ export default function BookingPage({ shop }: { shop: Shop }) {
       hour: "numeric",
       minute: "2-digit",
       timeZoneName: "short",
+    }).format(new Date(iso));
+  const slotTime = (iso: string) =>
+    new Intl.DateTimeFormat("en-LK", {
+      timeZone: shop.timeZone,
+      hour: "numeric",
+      minute: "2-digit",
     }).format(new Date(iso));
   const fullDate = (iso: string) =>
     new Intl.DateTimeFormat("en-LK", {
@@ -168,6 +175,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
 
   function handleContinue() {
     setError("");
+    setMobileSummaryOpen(false);
     if (step === 0) {
       if (autoStaff) {
         setStaffId(autoStaff.id);
@@ -182,6 +190,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
 
   function handleBack() {
     setError("");
+    setMobileSummaryOpen(false);
     if (step === 2 && autoStaff) {
       setStep(0);
       return;
@@ -255,7 +264,9 @@ export default function BookingPage({ shop }: { shop: Shop }) {
         <span className="header-note">WhatsApp-first booking</span>
       </header>
       <main className="booking-main">
-        <div className="salon-intro">
+        <div
+          className={`salon-intro ${step > 0 && !confirmation ? "salon-intro-compact" : ""}`}
+        >
           <div className="salon-brand-row">
             {shop.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -564,7 +575,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                               aria-pressed={slot?.startTime === s.startTime}
                               onClick={() => setSlot(s)}
                             >
-                              {time(s.startTime)}
+                              {slotTime(s.startTime)}
                             </button>
                           ))}
                         </div>
@@ -604,6 +615,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                       <input
                         id="phone"
                         type="tel"
+                        inputMode="tel"
                         autoComplete="tel"
                         placeholder="077 123 4567"
                         required
@@ -637,7 +649,9 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                   </form>
                 )}
               </section>
-              <aside className="booking-summary">
+              <aside
+                className={`booking-summary ${step === 3 ? "step-review" : ""}`}
+              >
                 <p className="eyebrow">YOUR APPOINTMENT</p>
                 <h3>A moment, just for you.</h3>
                 {selected.length ? (
@@ -679,14 +693,91 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                 <p className="muted">Cash payment at the salon</p>
               </aside>
             </div>
-            <footer className="booking-bottom">
-              <div>
-                <strong>{money(total)}</strong>
-                <small>
-                  {selected.length} service{selected.length !== 1 ? "s" : ""} ·{" "}
-                  {duration} min
-                </small>
+            {mobileSummaryOpen && step < 3 && (
+              <div
+                className="mobile-summary-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Appointment summary"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setMobileSummaryOpen(false);
+                }}
+              >
+                <div className="mobile-summary-sheet">
+                  <div className="booking-summary-head">
+                    <div>
+                      <p className="eyebrow">YOUR APPOINTMENT</p>
+                      <h3>Summary</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="mobile-summary-close"
+                      onClick={() => setMobileSummaryOpen(false)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {selected.map((s) => (
+                    <div className="summary-row" key={s.id}>
+                      <span>
+                        {s.name}
+                        <small>{s.durationMins} min</small>
+                      </span>
+                      <span>{money(s.price)}</span>
+                    </div>
+                  ))}
+                  {effectiveStaffId && (
+                    <p className="summary-detail">
+                      With{" "}
+                      {effectiveStaffId === "any"
+                        ? "any available professional"
+                        : shop.staff.find((s) => s.id === effectiveStaffId)?.name}
+                    </p>
+                  )}
+                  {slot && (
+                    <p className="summary-detail">
+                      {fullDate(slot.startTime)}
+                      <br />
+                      {time(slot.startTime)}
+                    </p>
+                  )}
+                  <div className="summary-total">
+                    <span>
+                      Total <small>{duration} min</small>
+                    </span>
+                    <strong>{money(total)}</strong>
+                  </div>
+                </div>
               </div>
+            )}
+            <footer className="booking-bottom">
+              {selected.length > 0 && step < 3 ? (
+                <button
+                  type="button"
+                  className="summary-toggle-btn"
+                  aria-expanded={mobileSummaryOpen}
+                  onClick={() => setMobileSummaryOpen((open) => !open)}
+                >
+                  <strong>
+                    {money(total)}
+                    <span className="summary-caret" aria-hidden="true">
+                      {mobileSummaryOpen ? "▾" : "▴"}
+                    </span>
+                  </strong>
+                  <small>
+                    {selected.length} service{selected.length !== 1 ? "s" : ""} ·{" "}
+                    {duration} min
+                  </small>
+                </button>
+              ) : (
+                <div className="booking-bottom-static">
+                  <strong>{money(total)}</strong>
+                  <small>
+                    {selected.length} service{selected.length !== 1 ? "s" : ""} ·{" "}
+                    {duration} min
+                  </small>
+                </div>
+              )}
               {step < 3 ? (
                 <button
                   className="primary"

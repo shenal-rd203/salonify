@@ -44,6 +44,8 @@ export default function LoginForm() {
       <input
         id="admin-email"
         type="email"
+        inputMode="email"
+        autoCapitalize="none"
         autoComplete="email"
         required
         placeholder="owner@demo-salon.lk"

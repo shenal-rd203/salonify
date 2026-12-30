@@ -71,12 +71,11 @@ export default function ManageClient({
     },
   );
 
-  const time = (iso: string) =>
+  const slotTime = (iso: string) =>
     new Intl.DateTimeFormat("en-LK", {
       timeZone: shop.timeZone,
       hour: "numeric",
       minute: "2-digit",
-      timeZoneName: "short",
     }).format(new Date(iso));
 
   const fullWhen = (iso: string) =>
@@ -377,7 +376,7 @@ export default function ManageClient({
                         aria-pressed={selectedSlot?.startTime === s.startTime}
                         onClick={() => setSelectedSlot(s)}
                       >
-                        {time(s.startTime)}
+                        {slotTime(s.startTime)}
                       </button>
                     ))}
                   </div>
@@ -420,7 +419,7 @@ export default function ManageClient({
               </p>
               <button
                 type="button"
-                className="primary"
+                className="danger"
                 disabled={busy}
                 onClick={handleCancel}
               >

@@ -202,7 +202,7 @@ export default function OnboardClient() {
               {result.serviceCount} service
               {result.serviceCount === 1 ? "" : "s"}
             </p>
-            <div className="admin-control-group" style={{ marginTop: 14 }}>
+            <div className="onboard-result-actions">
               <Link
                 href={`/admin?shopId=${encodeURIComponent(result.shop.id)}`}
                 className="admin-btn-primary"
@@ -295,6 +295,8 @@ export default function OnboardClient() {
                   <label htmlFor="ob-phone">WhatsApp / Phone</label>
                   <input
                     id="ob-phone"
+                    type="tel"
+                    inputMode="tel"
                     required
                     value={phoneNumber}
                     onChange={(e) => setPhoneNumber(e.target.value)}
@@ -314,6 +316,8 @@ export default function OnboardClient() {
                   <label htmlFor="ob-maps">Google Maps URL (optional)</label>
                   <input
                     id="ob-maps"
+                    type="url"
+                    inputMode="url"
                     placeholder="https://maps.google.com/?q=..."
                     value={mapsUrl}
                     onChange={(e) => setMapsUrl(e.target.value)}
@@ -339,6 +343,8 @@ export default function OnboardClient() {
                   <input
                     id="ob-owner-email"
                     type="email"
+                    inputMode="email"
+                    autoCapitalize="none"
                     required
                     value={ownerEmail}
                     onChange={(e) => setOwnerEmail(e.target.value)}
@@ -370,17 +376,11 @@ export default function OnboardClient() {
                 </button>
               </div>
               {staff.map((s, idx) => (
-                <div key={idx} className="hours-shift" style={{ marginBottom: 8 }}>
+                <div key={idx} className="onboard-staff-row">
                   <input
+                    className="admin-input"
                     placeholder={`Stylist ${idx + 1} name`}
                     aria-label={`Stylist ${idx + 1} name`}
-                    style={{
-                      flex: 1,
-                      minHeight: 42,
-                      padding: "8px 12px",
-                      border: "1px solid #ccc",
-                      borderRadius: 8,
-                    }}
                     value={s.name}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -551,7 +551,11 @@ export default function OnboardClient() {
               ))}
             </section>
 
-            <button type="submit" className="admin-btn-primary" disabled={busy}>
+            <button
+              type="submit"
+              className="admin-btn-primary admin-submit-btn"
+              disabled={busy}
+            >
               {busy ? "Creating Salon…" : "Create Salon"}
             </button>
           </form>

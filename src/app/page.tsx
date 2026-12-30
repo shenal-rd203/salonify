@@ -154,28 +154,48 @@ export default function Home() {
                 <tbody>
                   <tr>
                     <td>Pricing</td>
-                    <td>USD subscriptions + booking commissions</td>
-                    <td>Flat LKR subscription, 0% commission</td>
+                    <td data-label="Global Platforms">
+                      USD subscriptions + booking commissions
+                    </td>
+                    <td data-label="Salonify">
+                      Flat LKR subscription, 0% commission
+                    </td>
                   </tr>
                   <tr>
                     <td>Reminders</td>
-                    <td>Paid international SMS or app push</td>
-                    <td>Automated WhatsApp confirmations & 2h reminders</td>
+                    <td data-label="Global Platforms">
+                      Paid international SMS or app push
+                    </td>
+                    <td data-label="Salonify">
+                      Automated WhatsApp confirmations & 2h reminders
+                    </td>
                   </tr>
                   <tr>
                     <td>Checkout</td>
-                    <td>App install, account & password required</td>
-                    <td>Zero-login mobile web (Name + 07X / +94 7X)</td>
+                    <td data-label="Global Platforms">
+                      App install, account & password required
+                    </td>
+                    <td data-label="Salonify">
+                      Zero-login mobile web (Name + 07X / +94 7X)
+                    </td>
                   </tr>
                   <tr>
                     <td>Phone & Walk-ins</td>
-                    <td>Online-first calendars that break on rush hours</td>
-                    <td>Hybrid timeline with 5-second + Quick Add</td>
+                    <td data-label="Global Platforms">
+                      Online-first calendars that break on rush hours
+                    </td>
+                    <td data-label="Salonify">
+                      Hybrid timeline with 5-second + Quick Add
+                    </td>
                   </tr>
                   <tr>
                     <td>Onboarding</td>
-                    <td>Hours of desktop form configuration</td>
-                    <td>3-minute white-glove setup from your price list</td>
+                    <td data-label="Global Platforms">
+                      Hours of desktop form configuration
+                    </td>
+                    <td data-label="Salonify">
+                      3-minute white-glove setup from your price list
+                    </td>
                   </tr>
                 </tbody>
               </table>

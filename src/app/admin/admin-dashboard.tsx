@@ -384,7 +384,7 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
         {/* Top-bar operational controls */}
         <section className="admin-panel" aria-label="Daily operational controls">
           <div className="admin-controls-row">
-            <div className="admin-control-group">
+            <div className="admin-control-group admin-ops-bar">
               <button
                 type="button"
                 aria-pressed={data.shop.isBookingOpen}
@@ -411,9 +411,9 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
               </button>
             </div>
 
-            <div className="admin-control-group">
+            <div className="admin-control-group admin-staff-bar">
               <span className="admin-control-label">Who’s In Today</span>
-              <div className="admin-pill-row">
+              <div className="admin-pill-row admin-pill-scroll">
                 {data.staff.map((s) => (
                   <button
                     key={s.id}
@@ -466,7 +466,7 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
               </button>
             </div>
 
-            <div className="admin-pill-row" aria-label="Filter by stylist">
+            <div className="admin-pill-row admin-pill-scroll" aria-label="Filter by stylist">
               <button
                 type="button"
                 className="admin-pill admin-pill-filter"
@@ -492,6 +492,15 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
 
         {/* Unified chronological timeline */}
         <section aria-label="Daily timeline">
+          {visibleAppointments.length > 0 && (
+            <div className="admin-timeline-meta">
+              <span>
+                {visibleAppointments.length} item
+                {visibleAppointments.length === 1 ? "" : "s"}
+              </span>
+              <span>{data.remainingBookedCount} upcoming</span>
+            </div>
+          )}
           {visibleAppointments.length === 0 ? (
             <div className="admin-empty">
               <p>No appointments or blocks scheduled for {date}.</p>
@@ -544,7 +553,9 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
                       </div>
                       {a.phoneNumber && (
                         <div>
-                          <a href={`tel:${a.phoneNumber}`}>{a.phoneNumber}</a>
+                          <a href={`tel:${a.phoneNumber}`} className="admin-phone-link">
+                            {a.phoneNumber}
+                          </a>
                         </div>
                       )}
                       {a.services.length > 0 && (
@@ -665,6 +676,7 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
           }}
         >
           <div className="admin-drawer">
+            <div className="admin-sheet-handle" aria-hidden="true" />
             <div className="admin-drawer-header">
               <h2>Quick Add</h2>
               <button
@@ -677,7 +689,8 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
               </button>
             </div>
 
-            <div className="admin-tabs">
+            <div className="admin-drawer-body">
+              <div className="admin-tabs">
               {(
                 [
                   ["PHONE", "Phone Call"],
@@ -802,6 +815,7 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
                 <input
                   id="quick-phone"
                   type="tel"
+                  inputMode="tel"
                   placeholder="077 123 4567"
                   value={quickPhone}
                   onChange={(e) => setQuickPhone(e.target.value)}
@@ -831,6 +845,7 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
                 Seat now (mark as In Chair immediately)
               </label>
             )}
+            </div>
 
             <div className="admin-drawer-actions">
               <button
@@ -872,16 +887,19 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
           }}
         >
           <div className="admin-drawer">
+            <div className="admin-sheet-handle" aria-hidden="true" />
             <div className="admin-drawer-header">
               <h2>Shift schedule +{delayModalMins}m?</h2>
             </div>
-            <p className="admin-muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
-              This will shift{" "}
-              <strong>{data.remainingBookedCount}</strong> remaining{" "}
-              booked appointment{data.remainingBookedCount === 1 ? "" : "s"} on{" "}
-              <strong>{date}</strong> forward by{" "}
-              <strong>{delayModalMins} minutes</strong>.
-            </p>
+            <div className="admin-drawer-body">
+              <p className="admin-muted" style={{ fontSize: 14, lineHeight: 1.6, margin: 0 }}>
+                This will shift{" "}
+                <strong>{data.remainingBookedCount}</strong> remaining{" "}
+                booked appointment{data.remainingBookedCount === 1 ? "" : "s"} on{" "}
+                <strong>{date}</strong> forward by{" "}
+                <strong>{delayModalMins} minutes</strong>.
+              </p>
+            </div>
             <div className="admin-drawer-actions">
               <button
                 type="button"
