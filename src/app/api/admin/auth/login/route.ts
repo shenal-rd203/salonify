@@ -2,12 +2,21 @@ import { NextResponse } from "next/server";
 import { buildSessionCookie, createAdminSession } from "@/lib/admin-auth";
 import { verifyPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   try {
+    const ip = getClientIp(request);
+    const limit = await checkRateLimit(`admin-login:ip:${ip}`, 15, 300);
+    if (!limit.allowed) return rateLimitExceededResponse(limit.retryAfterSec);
+
     const body = (await request.json()) as Record<string, unknown>;
     const email =
       typeof body.email === "string" ? body.email.trim().toLowerCase() : "";

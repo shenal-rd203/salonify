@@ -1,5 +1,10 @@
 import { AvailabilityInputError, validateDate } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 import { BookingError, shopAvailability } from "@/lib/shop-availability";
 
 export const runtime = "nodejs";
@@ -16,6 +21,10 @@ export async function GET(
   context: { params: Promise<{ slug: string }> },
 ) {
   try {
+    const ip = getClientIp(request);
+    const limit = await checkRateLimit(`availability:ip:${ip}`, 120, 60);
+    if (!limit.allowed) return rateLimitExceededResponse(limit.retryAfterSec);
+
     const { slug } = await context.params;
     const query = new URL(request.url).searchParams;
     const date = query.get("date") ?? "";

@@ -1,5 +1,7 @@
-import { prisma } from "@/lib/prisma";
 import { canModifyAppointment } from "@/lib/booking-manage";
+import { prisma } from "@/lib/prisma";
+import { shopTimeZone } from "@/lib/shop-time";
+import { formatSalonDateTime, sendWhatsAppNotification } from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 
@@ -23,10 +25,16 @@ export async function POST(
       where: { manageToken: token },
       select: {
         id: true,
+        shopId: true,
         status: true,
         startTime: true,
+        clientName: true,
+        customer: { select: { name: true, phoneNumber: true } },
         shop: {
           select: {
+            slug: true,
+            name: true,
+            timeZone: true,
             phoneNumber: true,
             settings: { select: { cancelCutoffMins: true } },
           },
@@ -77,6 +85,24 @@ export async function POST(
       data: { status: "CANCELLED" },
     });
     if (updated.count === 1) {
+      if (appointment.customer?.phoneNumber) {
+        const timeZone = shopTimeZone(
+          appointment.shop.slug,
+          appointment.shop.timeZone,
+        );
+        await sendWhatsAppNotification({
+          shopId: appointment.shopId,
+          appointmentId: appointment.id,
+          type: "BOOKING_CANCELLED",
+          recipientPhone: appointment.customer.phoneNumber,
+          params: {
+            customerName:
+              appointment.clientName || appointment.customer.name || "Guest",
+            shopName: appointment.shop.name,
+            dateTime: formatSalonDateTime(appointment.startTime, timeZone),
+          },
+        });
+      }
       return Response.json({ status: "CANCELLED" }, { headers });
     }
 

@@ -4,6 +4,12 @@ import { parseReschedule } from "@/lib/booking-input";
 import { canModifyAppointment } from "@/lib/booking-manage";
 import { prisma } from "@/lib/prisma";
 import { BookingError, shopAvailability } from "@/lib/shop-availability";
+import { shopTimeZone } from "@/lib/shop-time";
+import {
+  formatSalonDateTime,
+  getAppBaseUrl,
+  sendWhatsAppNotification,
+} from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 
@@ -46,12 +52,18 @@ export async function POST(
           where: { id: found.id },
           select: {
             id: true,
+            shopId: true,
             status: true,
             staffId: true,
+            clientName: true,
+            manageToken: true,
             startTime: true,
+            customer: { select: { name: true, phoneNumber: true } },
             shop: {
               select: {
                 slug: true,
+                name: true,
+                timeZone: true,
                 phoneNumber: true,
                 settings: { select: { cancelCutoffMins: true } },
               },
@@ -119,13 +131,25 @@ export async function POST(
           },
         });
 
+        const staffName = shop.staff.find((s) => s.id === nextStaffId)!.name;
         return {
-          id: updated.id,
-          startTime: updated.startTime,
-          endTime: updated.endTime,
-          staffId: nextStaffId,
-          staffName: shop.staff.find((s) => s.id === nextStaffId)!.name,
-          status: updated.status,
+          response: {
+            id: updated.id,
+            startTime: updated.startTime,
+            endTime: updated.endTime,
+            staffId: nextStaffId,
+            staffName,
+            status: updated.status,
+          },
+          notifyMeta: {
+            shopId: current.shopId,
+            shopName: current.shop.name,
+            timeZone: shopTimeZone(current.shop.slug, current.shop.timeZone),
+            recipientPhone: current.customer?.phoneNumber ?? null,
+            customerName:
+              current.clientName || current.customer?.name || "Guest",
+            manageToken: current.manageToken,
+          },
         };
       },
       {
@@ -135,7 +159,27 @@ export async function POST(
       },
     );
 
-    return Response.json(result, { status: 200, headers: HEADERS });
+    if (result.notifyMeta.recipientPhone && result.notifyMeta.manageToken) {
+      const baseUrl = getAppBaseUrl(request);
+      await sendWhatsAppNotification({
+        shopId: result.notifyMeta.shopId,
+        appointmentId: result.response.id,
+        type: "BOOKING_RESCHEDULED",
+        recipientPhone: result.notifyMeta.recipientPhone,
+        params: {
+          customerName: result.notifyMeta.customerName,
+          shopName: result.notifyMeta.shopName,
+          staffName: result.response.staffName,
+          newDateTime: formatSalonDateTime(
+            result.response.startTime,
+            result.notifyMeta.timeZone,
+          ),
+          manageUrl: `${baseUrl}/manage/${result.notifyMeta.manageToken}`,
+        },
+      });
+    }
+
+    return Response.json(result.response, { status: 200, headers: HEADERS });
   } catch (error) {
     const status =
       error instanceof AvailabilityInputError || error instanceof SyntaxError

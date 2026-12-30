@@ -7,6 +7,11 @@ import {
 import { AvailabilityInputError, validateDate } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
 import { localDate, shopTimeZone } from "@/lib/shop-time";
+import {
+  formatSalonDateTime,
+  getAppBaseUrl,
+  sendWhatsAppNotification,
+} from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 
@@ -42,7 +47,7 @@ export async function POST(request: Request) {
 
         const shop = await tx.shop.findUnique({
           where: { id: shopId },
-          select: { slug: true, timeZone: true },
+          select: { id: true, slug: true, name: true, timeZone: true },
         });
         if (!shop) return { kind: "not_found" as const };
 
@@ -57,25 +62,52 @@ export async function POST(request: Request) {
             status: "BOOKED",
             startTime: { gte: now, lt: dayEnd },
           },
-          select: { id: true, startTime: true, endTime: true },
+          select: {
+            id: true,
+            startTime: true,
+            endTime: true,
+            clientName: true,
+            manageToken: true,
+            customer: { select: { name: true, phoneNumber: true } },
+          },
           orderBy: { startTime: "asc" },
         });
 
+        const affectedDetails: {
+          id: string;
+          newStartTime: Date;
+          clientName: string;
+          phoneNumber: string | null;
+          manageToken: string | null;
+        }[] = [];
+
         for (const appt of affected) {
+          const newStartTime = new Date(appt.startTime.getTime() + deltaMs);
           await tx.appointment.update({
             where: { id: appt.id },
             data: {
-              startTime: new Date(appt.startTime.getTime() + deltaMs),
+              startTime: newStartTime,
               endTime: new Date(appt.endTime.getTime() + deltaMs),
             },
+          });
+          affectedDetails.push({
+            id: appt.id,
+            newStartTime,
+            clientName: appt.clientName || appt.customer?.name || "Guest",
+            phoneNumber: appt.customer?.phoneNumber ?? null,
+            manageToken: appt.manageToken,
           });
         }
 
         return {
           kind: "ok" as const,
+          shopName: shop.name,
+          shopSlug: shop.slug,
+          timeZone,
           minutes,
           shiftedCount: affected.length,
           affectedIds: affected.map((a) => a.id),
+          affectedDetails,
         };
       },
       {
@@ -91,11 +123,43 @@ export async function POST(request: Request) {
         { status: 404, headers },
       );
     }
+
+    const baseUrl = getAppBaseUrl(request);
+    const toNotify = result.affectedDetails.filter((a) => a.phoneNumber);
+    const notifyResults = await Promise.allSettled(
+      toNotify.map((appt) =>
+        sendWhatsAppNotification({
+          shopId,
+          appointmentId: appt.id,
+          type: "SHOP_DELAY",
+          recipientPhone: appt.phoneNumber!,
+          params: {
+            customerName: appt.clientName,
+            shopName: result.shopName,
+            delayMinutes: String(result.minutes),
+            newDateTime: formatSalonDateTime(
+              appt.newStartTime,
+              result.timeZone,
+            ),
+            manageUrl: appt.manageToken
+              ? `${baseUrl}/manage/${appt.manageToken}`
+              : `${baseUrl}/${result.shopSlug}`,
+          },
+        }),
+      ),
+    );
+    const notifiedCount = notifyResults.filter(
+      (r) =>
+        r.status === "fulfilled" &&
+        (r.value.status === "SENT" || r.value.status === "MOCKED"),
+    ).length;
+
     return Response.json(
       {
         minutes: result.minutes,
         shiftedCount: result.shiftedCount,
         affectedIds: result.affectedIds,
+        notifiedCount,
       },
       { status: 200, headers },
     );
