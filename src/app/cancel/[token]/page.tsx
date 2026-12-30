@@ -23,14 +23,14 @@ export default async function CancelPage({
       status: true,
       startTime: true,
       totalPrice: true,
-      shop: { select: { slug: true, name: true } },
+      shop: { select: { slug: true, name: true, timeZone: true } },
       staff: { select: { name: true } },
       services: { select: { service: { select: { name: true } } } },
     },
   });
   if (!appointment) notFound();
   const when = new Intl.DateTimeFormat("en-LK", {
-    timeZone: shopTimeZone(appointment.shop.slug),
+    timeZone: shopTimeZone(appointment.shop.slug, appointment.shop.timeZone),
     dateStyle: "full",
     timeStyle: "short",
   }).format(appointment.startTime);

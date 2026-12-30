@@ -73,9 +73,18 @@ export async function POST(
             ? [...slot.staffIds].sort()[0]
             : input.staffId;
         const customer = await tx.customer.upsert({
-          where: { phoneNumber: input.phone },
-          update: {},
-          create: { phoneNumber: input.phone, name: input.name },
+          where: {
+            shopId_phoneNumber: {
+              shopId: shop.id,
+              phoneNumber: input.phone,
+            },
+          },
+          update: input.name ? { name: input.name } : {},
+          create: {
+            shopId: shop.id,
+            phoneNumber: input.phone,
+            name: input.name,
+          },
         });
         const total = shop.services.reduce(
           (sum, s) => sum.add(s.price),
@@ -89,10 +98,18 @@ export async function POST(
             clientName: input.name,
             startTime: new Date(slot.startTime),
             endTime: new Date(slot.endTime),
+            source: "WEB",
             totalPrice: total,
             bookingRequestId: input.requestId,
             services: {
-              create: input.serviceIds.map((serviceId) => ({ serviceId })),
+              create: input.serviceIds.map((serviceId) => {
+                const svc = shop.services.find((s) => s.id === serviceId)!;
+                return {
+                  serviceId,
+                  priceAtBooking: svc.price,
+                  durationAtBooking: svc.durationMins,
+                };
+              }),
             },
           },
         });

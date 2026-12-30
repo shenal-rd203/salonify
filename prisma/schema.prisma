@@ -17,9 +17,37 @@ enum AppointmentStatus {
   BLOCKED
 }
 
+enum AppointmentSource {
+  WEB
+  PHONE
+  WALK_IN
+  BLOCK
+}
+
 enum ServiceCategory {
   GENTS
   LADIES_UNISEX
+}
+
+enum AdminRole {
+  OWNER
+  RECEPTIONIST
+  SUPER_ADMIN
+}
+
+enum NotificationType {
+  BOOKING_CONFIRMATION
+  REMINDER_2H
+  SHOP_DELAY
+  BOOKING_RESCHEDULED
+  BOOKING_CANCELLED
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  MOCKED
 }
 
 model Shop {
@@ -28,56 +56,68 @@ model Shop {
   name          String
   phoneNumber   String   @map("phone_number")
   address       String?
+  mapsUrl       String?  @map("maps_url")
+  logoUrl       String?  @map("logo_url")
+  timeZone      String   @default("Asia/Colombo") @map("time_zone")
   whatsappApiId String?  @map("whatsapp_api_id")
   createdAt     DateTime @default(now()) @map("created_at")
 
-  settings     ShopSettings?
-  staff        Staff[]
-  services     Service[]
-  appointments Appointment[]
+  settings      ShopSettings?
+  staff         Staff[]
+  services      Service[]
+  customers     Customer[]
+  appointments  Appointment[]
+  adminUsers    AdminUser[]
+  notifications NotificationLog[]
 
   @@map("shops")
 }
 
 model ShopSettings {
-  id             String  @id @default(uuid())
-  shopId         String  @unique @map("shop_id")
-  shop           Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  minNoticeHours Int     @default(1) @map("min_notice_hours")
-  maxAdvanceDays Int     @default(14) @map("max_advance_days")
-  bufferMins     Int     @default(10) @map("buffer_mins")
-  isBookingOpen  Boolean @default(true) @map("is_booking_open")
-  operatingHours Json    @map("operating_hours")
+  id               String  @id @default(uuid())
+  shopId           String  @unique @map("shop_id")
+  shop             Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  minNoticeHours   Int     @default(1) @map("min_notice_hours")
+  maxAdvanceDays   Int     @default(14) @map("max_advance_days")
+  bufferMins       Int     @default(10) @map("buffer_mins")
+  cancelCutoffMins Int     @default(60) @map("cancel_cutoff_mins")
+  isBookingOpen    Boolean @default(true) @map("is_booking_open")
+  operatingHours   Json    @map("operating_hours")
 
   @@map("shop_settings")
 }
 
 model Staff {
-  id       String  @id @default(uuid())
-  shopId   String  @map("shop_id")
-  shop     Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  name     String
-  isActive Boolean @default(true) @map("is_active")
+  id           String  @id @default(uuid())
+  shopId       String  @map("shop_id")
+  shop         Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name         String
+  avatarUrl    String? @map("avatar_url")
+  displayOrder Int     @default(0) @map("display_order")
+  isActive     Boolean @default(true) @map("is_active")
 
   services       StaffService[]
   appointments   Appointment[]
   dailySchedules DailyStaffSchedule[]
 
+  @@index([shopId, displayOrder])
   @@map("staff")
 }
 
 model Service {
-  id           String  @id @default(uuid())
-  shopId       String  @map("shop_id")
-  shop         Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  id           String          @id @default(uuid())
+  shopId       String          @map("shop_id")
+  shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
   name         String
-  durationMins Int     @map("duration_mins")
-  price        Decimal @db.Decimal(10, 2)
+  durationMins Int             @map("duration_mins")
+  price        Decimal         @db.Decimal(10, 2)
   category     ServiceCategory @default(LADIES_UNISEX)
+  isActive     Boolean         @default(true) @map("is_active")
 
   staffMembers        StaffService[]
   appointmentServices AppointmentService[]
 
+  @@index([shopId, isActive])
   @@map("services")
 }
 
@@ -89,65 +129,129 @@ model StaffService {
   service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
   @@id([staffId, serviceId])
+  @@index([serviceId])
   @@map("staff_services")
 }
 
 model Customer {
   id            String   @id @default(uuid())
-  phoneNumber   String   @unique @map("phone_number")
+  shopId        String   @map("shop_id")
+  shop          Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  phoneNumber   String   @map("phone_number")
   name          String?
   noShowStrikes Int      @default(0) @map("no_show_strikes")
   createdAt     DateTime @default(now()) @map("created_at")
 
   appointments Appointment[]
 
+  @@unique([shopId, phoneNumber])
+  @@index([shopId, phoneNumber])
   @@map("customers")
 }
 
 model Appointment {
-  id          String            @id @default(uuid())
-  shopId      String            @map("shop_id")
-  shop        Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  staffId     String            @map("staff_id")
-  staff       Staff             @relation(fields: [staffId], references: [id], onDelete: Cascade)
-  customerId  String?           @map("customer_id")
-  customer    Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  clientName  String?           @map("client_name")
-  startTime   DateTime          @map("start_time")
-  endTime     DateTime          @map("end_time")
-  actualStartTime DateTime?     @map("actual_start_time")
-  actualEndTime DateTime?       @map("actual_end_time")
-  status      AppointmentStatus @default(BOOKED)
-  manageToken String?           @unique @default(uuid()) @map("manage_token")
-  bookingRequestId String?      @unique @map("booking_request_id")
-  totalPrice Decimal?           @db.Decimal(10, 2) @map("total_price")
-  createdAt   DateTime          @default(now()) @map("created_at")
+  id               String            @id @default(uuid())
+  shopId           String            @map("shop_id")
+  shop             Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  staffId          String            @map("staff_id")
+  staff            Staff             @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  customerId       String?           @map("customer_id")
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  clientName       String?           @map("client_name")
+  startTime        DateTime          @map("start_time")
+  endTime          DateTime          @map("end_time")
+  actualStartTime  DateTime?         @map("actual_start_time")
+  actualEndTime    DateTime?         @map("actual_end_time")
+  status           AppointmentStatus @default(BOOKED)
+  source           AppointmentSource @default(WEB)
+  notes            String?
+  reminderSentAt   DateTime?         @map("reminder_sent_at")
+  manageToken      String?           @unique @default(uuid()) @map("manage_token")
+  bookingRequestId String?           @unique @map("booking_request_id")
+  totalPrice       Decimal?          @db.Decimal(10, 2) @map("total_price")
+  createdAt        DateTime          @default(now()) @map("created_at")
 
-  services AppointmentService[]
+  services      AppointmentService[]
+  notifications NotificationLog[]
 
   @@index([shopId, startTime])
   @@index([staffId, startTime])
+  @@index([customerId])
+  @@index([status, reminderSentAt, startTime])
   @@map("appointments")
 }
 
 // Join table for multiple services in one booking
 model AppointmentService {
-  appointmentId String      @map("appointment_id")
-  serviceId     String      @map("service_id")
-  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
-  service       Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  appointmentId     String      @map("appointment_id")
+  serviceId         String      @map("service_id")
+  priceAtBooking    Decimal?    @db.Decimal(10, 2) @map("price_at_booking")
+  durationAtBooking Int?        @map("duration_at_booking")
+  appointment       Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  service           Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
   @@id([appointmentId, serviceId])
+  @@index([serviceId])
   @@map("appointment_services")
 }
 
 model DailyStaffSchedule {
-  id        String   @id @default(uuid())
-  staffId   String   @map("staff_id")
-  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
-  date      DateTime @db.Date
-  isWorking Boolean  @default(true) @map("is_working")
+  id          String   @id @default(uuid())
+  staffId     String   @map("staff_id")
+  staff       Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  isWorking   Boolean  @default(true) @map("is_working")
+  customHours Json?    @map("custom_hours")
 
   @@unique([staffId, date])
   @@map("daily_staff_schedules")
+}
+
+model AdminUser {
+  id           String    @id @default(uuid())
+  shopId       String?   @map("shop_id")
+  shop         Shop?     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  email        String    @unique
+  name         String
+  passwordHash String    @map("password_hash")
+  role         AdminRole @default(OWNER)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  sessions AdminSession[]
+
+  @@index([shopId])
+  @@map("admin_users")
+}
+
+model AdminSession {
+  id          String    @id @default(uuid())
+  tokenHash   String    @unique @map("token_hash")
+  adminUserId String    @map("admin_user_id")
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime  @map("expires_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([adminUserId])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+}
+
+model NotificationLog {
+  id                String             @id @default(uuid())
+  shopId            String             @map("shop_id")
+  shop              Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  appointmentId     String?            @map("appointment_id")
+  appointment       Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  type              NotificationType
+  recipientPhone    String             @map("recipient_phone")
+  status            NotificationStatus @default(PENDING)
+  providerMessageId String?            @map("provider_message_id")
+  payload           Json?
+  errorMessage      String?            @map("error_message")
+  createdAt         DateTime           @default(now()) @map("created_at")
+
+  @@index([shopId, createdAt])
+  @@index([appointmentId])
+  @@map("notification_logs")
 }

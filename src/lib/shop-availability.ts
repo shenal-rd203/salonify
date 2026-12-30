@@ -21,13 +21,14 @@ export async function shopAvailability(
   date: string,
   serviceIds: string[],
   staffId?: string,
+  excludeAppointmentId?: string,
 ) {
   const bounds = dateBounds(date);
   const shop = await db.shop.findUnique({
     where: { slug },
     include: {
       settings: true,
-      services: { where: { id: { in: serviceIds } } },
+      services: { where: { id: { in: serviceIds }, isActive: true } },
       staff: {
         where: { isActive: true, ...(staffId ? { id: staffId } : {}) },
         include: {
@@ -50,6 +51,7 @@ export async function shopAvailability(
     where: {
       shopId: shop.id,
       staffId: { in: shop.staff.map((s) => s.id) },
+      ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
       status: { not: "CANCELLED" },
       startTime: { lt: bounds.end },
       endTime: {
@@ -64,7 +66,7 @@ export async function shopAvailability(
     date,
     serviceIds,
     staffId,
-    timeZone: shopTimeZone(slug),
+    timeZone: shopTimeZone(slug, shop.timeZone),
     settings: shop.settings,
     services: shop.services,
     appointments,

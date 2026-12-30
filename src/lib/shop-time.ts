@@ -1,11 +1,12 @@
-export function shopTimeZone(slug: string) {
+export function shopTimeZone(slug: string, dbTimeZone?: string | null) {
   const zones = JSON.parse(process.env.SHOP_TIME_ZONES || "{}");
-  const zone =
+  const envZone =
     typeof zones?.[slug] === "string" && zones[slug].trim()
-      ? zones[slug]
-      : "Asia/Colombo";
+      ? zones[slug].trim()
+      : null;
+  const zone = envZone || dbTimeZone?.trim() || "Asia/Colombo";
   new Intl.DateTimeFormat("en", { timeZone: zone });
-  return zone as string;
+  return zone;
 }
 
 export function localDate(date: Date, timeZone: string) {

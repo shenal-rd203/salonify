@@ -74,11 +74,8 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  // Only remove records created by this isolated test salon and phone number.
+  // Deleting the isolated test shop cascades to its customers, staff, services, and appointments.
   if (shopId) await prisma.shop.delete({ where: { id: shopId } });
-  await prisma.customer.deleteMany({
-    where: { phoneNumber: phone, appointments: { none: {} } },
-  });
   await prisma.$disconnect();
 });
 
@@ -179,6 +176,13 @@ test("concurrent booking, retry safety, category validation, Any and cancellatio
   expect(
     await prisma.appointment.count({ where: { shopId, status: "BOOKED" } }),
   ).toBe(1);
+  const savedBooking = await prisma.appointment.findUnique({
+    where: { id: booked.id },
+    include: { services: true },
+  });
+  expect(savedBooking?.source).toBe("WEB");
+  expect(Number(savedBooking?.services[0]?.priceAtBooking)).toBe(1500);
+  expect(savedBooking?.services[0]?.durationAtBooking).toBe(30);
   expect(
     (await request.post(`/api/bookings/cancel/${booked.manageToken}`)).status(),
   ).toBe(200);

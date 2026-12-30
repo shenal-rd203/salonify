@@ -22,8 +22,10 @@ export default async function Page({
       name: true,
       address: true,
       phoneNumber: true,
+      timeZone: true,
       settings: true,
       services: {
+        where: { isActive: true },
         orderBy: { name: "asc" },
         select: {
           id: true,
@@ -35,7 +37,7 @@ export default async function Page({
       },
       staff: {
         where: { isActive: true },
-        orderBy: { name: "asc" },
+        orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
         select: {
           id: true,
           name: true,
@@ -45,7 +47,7 @@ export default async function Page({
     },
   });
   if (!shop) notFound();
-  const timeZone = shopTimeZone(slug);
+  const timeZone = shopTimeZone(slug, shop.timeZone);
   return (
     <BookingPage
       shop={{
