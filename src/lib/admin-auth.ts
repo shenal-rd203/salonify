@@ -121,16 +121,13 @@ export async function resolveAdminShop(
   if (admin.role !== "SUPER_ADMIN") {
     return admin.shopId ?? null;
   }
-  if (requestedShopId) {
-    const found = await prisma.shop.findUnique({
-      where: { id: requestedShopId },
-      select: { id: true },
-    });
-    return found?.id ?? null;
+  const normalized = requestedShopId?.trim();
+  if (!normalized) {
+    return null;
   }
-  const first = await prisma.shop.findFirst({
-    orderBy: { createdAt: "asc" },
+  const found = await prisma.shop.findUnique({
+    where: { id: normalized },
     select: { id: true },
   });
-  return first?.id ?? null;
+  return found?.id ?? null;
 }

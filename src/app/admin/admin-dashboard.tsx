@@ -328,8 +328,20 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
             </span>
           </div>
           <div className="admin-topbar-actions">
+            {adminUser.role === "SUPER_ADMIN" && (
+              <Link href="/superadmin" className="admin-btn-secondary">
+                ← All Salons
+              </Link>
+            )}
             {(adminUser.role === "OWNER" || adminUser.role === "SUPER_ADMIN") && (
-              <Link href="/admin/settings" className="admin-btn-secondary">
+              <Link
+                href={
+                  adminUser.role === "SUPER_ADMIN"
+                    ? `/admin/settings?shopId=${encodeURIComponent(data.shop.id)}`
+                    : "/admin/settings"
+                }
+                className="admin-btn-secondary"
+              >
                 Settings
               </Link>
             )}

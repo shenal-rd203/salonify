@@ -685,3 +685,48 @@
   display: grid;
   gap: 8px;
 }
+
+/* Super Admin Console */
+.super-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.super-stat-card {
+  background: white;
+  border: 1px solid #e2e2de;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.super-stat-card strong {
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.8px;
+}
+.super-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #ccc;
+  border-radius: 10px;
+  font-size: 14px;
+  background: white;
+  color: #171717;
+}
+.super-salon-card {
+  background: white;
+  border: 1px solid #e2e2de;
+  border-radius: 16px;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+}
+@media (min-width: 700px) {
+  .super-stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

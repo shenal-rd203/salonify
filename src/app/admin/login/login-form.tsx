@@ -23,8 +23,10 @@ export default function LoginForm() {
         throw new Error(data.error || "Sign in failed");
       }
       // Full navigation ensures the new HttpOnly session cookie is sent on SSR without cached redirects.
+      const destination =
+        data.user?.role === "SUPER_ADMIN" ? "/superadmin" : "/admin";
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/admin");
+      window.location.assign(destination);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign in failed");
       setBusy(false);

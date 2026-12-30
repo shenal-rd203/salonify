@@ -15,8 +15,10 @@ type Category = "GENTS" | "LADIES_UNISEX";
 
 export default function SettingsClient({
   initialData,
+  isSuperAdmin = false,
 }: {
   initialData: AdminSettingsPayload;
+  isSuperAdmin?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("shop");
   const [data, setData] = useState<AdminSettingsPayload>(initialData);
@@ -259,7 +261,19 @@ export default function SettingsClient({
             <span>/{data.shop.slug}</span>
           </div>
           <div className="admin-topbar-actions">
-            <Link href="/admin" className="admin-btn-secondary">
+            {isSuperAdmin && (
+              <Link href="/superadmin" className="admin-btn-secondary">
+                All Salons
+              </Link>
+            )}
+            <Link
+              href={
+                isSuperAdmin
+                  ? `/admin?shopId=${encodeURIComponent(data.shop.id)}`
+                  : "/admin"
+              }
+              className="admin-btn-secondary"
+            >
               ← Dashboard
             </Link>
             <a

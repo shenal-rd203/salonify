@@ -11,7 +11,9 @@ export const metadata = {
 
 export default async function AdminLoginPage() {
   const admin = await getCurrentAdmin();
-  if (admin) redirect("/admin");
+  if (admin) {
+    redirect(admin.role === "SUPER_ADMIN" ? "/superadmin" : "/admin");
+  }
 
   return (
     <div className="admin-shell">

@@ -11,7 +11,11 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AdminSettingsPage() {
+export default async function AdminSettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shopId?: string }>;
+}) {
   const admin = await getCurrentAdmin();
   if (!admin) redirect("/admin/login");
 
@@ -33,13 +37,23 @@ export default async function AdminSettingsPage() {
     );
   }
 
-  const shopId = await resolveAdminShop(admin);
+  const { shopId: requestedShopId } = await searchParams;
+  if (admin.role === "SUPER_ADMIN" && !requestedShopId?.trim()) {
+    redirect("/superadmin");
+  }
+
+  const shopId = await resolveAdminShop(admin, requestedShopId);
   if (!shopId) {
     return (
       <div className="admin-shell">
         <div className="admin-login-wrap">
           <section className="admin-login-card">
-            <h1>No salon assigned</h1>
+            <h1>{admin.role === "SUPER_ADMIN" ? "Salon not found" : "No salon assigned"}</h1>
+            {admin.role === "SUPER_ADMIN" && (
+              <Link href="/superadmin" className="admin-btn-primary">
+                ← All Salons
+              </Link>
+            )}
           </section>
         </div>
       </div>
@@ -53,11 +67,21 @@ export default async function AdminSettingsPage() {
         <div className="admin-login-wrap">
           <section className="admin-login-card">
             <h1>Salon not found</h1>
+            {admin.role === "SUPER_ADMIN" && (
+              <Link href="/superadmin" className="admin-btn-primary">
+                ← All Salons
+              </Link>
+            )}
           </section>
         </div>
       </div>
     );
   }
 
-  return <SettingsClient initialData={payload} />;
+  return (
+    <SettingsClient
+      initialData={payload}
+      isSuperAdmin={admin.role === "SUPER_ADMIN"}
+    />
+  );
 }

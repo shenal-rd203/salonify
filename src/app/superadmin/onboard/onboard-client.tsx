@@ -170,8 +170,8 @@ export default function OnboardClient() {
             <span>3-minute Sri Lankan setup</span>
           </div>
           <div className="admin-topbar-actions">
-            <Link href="/admin" className="admin-btn-secondary">
-              ← Dashboard
+            <Link href="/superadmin" className="admin-btn-secondary">
+              ← All Salons
             </Link>
             <button
               type="button"
@@ -203,16 +203,22 @@ export default function OnboardClient() {
               {result.serviceCount === 1 ? "" : "s"}
             </p>
             <div className="admin-control-group" style={{ marginTop: 14 }}>
+              <Link
+                href={`/admin?shopId=${encodeURIComponent(result.shop.id)}`}
+                className="admin-btn-primary"
+              >
+                Open Salon Dashboard
+              </Link>
               <a
                 href={result.bookingUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="admin-btn-primary"
+                className="admin-btn-secondary"
               >
                 Open Booking Page ↗
               </a>
-              <Link href="/admin/login" className="admin-btn-secondary">
-                Owner Login Page
+              <Link href="/superadmin" className="admin-btn-secondary">
+                All Salons
               </Link>
               <button
                 type="button"

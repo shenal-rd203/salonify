@@ -33,20 +33,26 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-test("superadmin onboards a Sri Lankan salon and owner edits settings, services, and skills live", async ({
+test("superadmin lands on /superadmin, switches salons via ?shopId, onboards, and owner edits settings live", async ({
   page,
 }) => {
   test.setTimeout(120000);
 
-  // 1. Login as SUPER_ADMIN
+  // 1. Login as SUPER_ADMIN -> lands on /superadmin (not salon #1)
   await page.goto("/admin/login");
   await page.getByLabel("Email").fill(superEmail);
   await page.getByLabel("Password").fill(superPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/superadmin$/);
+  await expect(page.getByText("Salonify · Super Admin")).toBeVisible();
 
-  // 2. Navigate to /superadmin/onboard and create a salon
-  await page.goto("/superadmin/onboard");
+  // Visiting /admin without ?shopId= as SUPER_ADMIN redirects back to /superadmin
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/superadmin$/);
+
+  // 2. Click "+ Onboard Salon" from /superadmin and create a salon
+  await page.getByRole("link", { name: "+ Onboard Salon" }).click();
+  await expect(page).toHaveURL(/\/superadmin\/onboard$/);
   await expect(
     page.getByText("White-Glove Salon Onboarding"),
   ).toBeVisible();
@@ -67,7 +73,21 @@ test("superadmin onboards a Sri Lankan salon and owner edits settings, services,
     page.getByRole("heading", { name: "Cinnamon Glow Studio is live!" }),
   ).toBeVisible();
 
-  // 3. Verify public booking page immediately reflects onboarded salon
+  // 3. Return to /superadmin, search the new salon, open its dashboard & settings via ?shopId=
+  await page.getByRole("link", { name: "All Salons", exact: true }).click();
+  await expect(page).toHaveURL(/\/superadmin$/);
+  await page.getByLabel("Search salons").fill("Cinnamon Glow Studio");
+  const salonCard = page.locator("article", { hasText: "Cinnamon Glow Studio" });
+  await expect(salonCard).toBeVisible();
+  await salonCard.getByRole("link", { name: "Open Dashboard" }).click();
+  await expect(page).toHaveURL(/\/admin\?shopId=/);
+  await expect(page.getByText("Cinnamon Glow Studio")).toBeVisible();
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/admin\/settings\?shopId=/);
+  await expect(page.getByText("Cinnamon Glow Studio · Settings")).toBeVisible();
+
+  // 4. Verify public booking page immediately reflects onboarded salon
   await page.goto(`/${newSlug}`);
   await expect(
     page.getByRole("heading", { name: "Cinnamon Glow Studio" }),
@@ -75,7 +95,7 @@ test("superadmin onboards a Sri Lankan salon and owner edits settings, services,
   await expect(page.getByText("Classic Cut")).toBeVisible();
   await expect(page.getByText("Rs. 1,800")).toBeVisible();
 
-  // 4. Sign out superadmin & sign in as the new salon OWNER
+  // 5. Sign out superadmin & sign in as the new salon OWNER -> lands directly on their /admin
   await page.request.post("/api/admin/auth/logout");
   await page.goto("/admin/login");
   await page.getByLabel("Email").fill(ownerEmail);
@@ -83,13 +103,16 @@ test("superadmin onboards a Sri Lankan salon and owner edits settings, services,
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/admin$/);
 
-  // 5. Role isolation: OWNER gets 403 calling /api/superadmin/onboard
+  // 6. Role isolation: OWNER sees "Super Admin Only" on /superadmin and gets 403 on onboard API
+  await page.goto("/superadmin");
+  await expect(page.getByRole("heading", { name: "Super Admin Only" })).toBeVisible();
   const forbidden = await page.request.post("/api/superadmin/onboard", {
     data: {},
   });
   expect(forbidden.status()).toBe(403);
 
-  // 6. Open /admin/settings and edit profile, Maps pin, cancel cutoff
+  // 7. Open /admin/settings and edit profile, Maps pin, cancel cutoff
+  await page.goto("/admin");
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/admin\/settings$/);
 
@@ -101,7 +124,7 @@ test("superadmin onboards a Sri Lankan salon and owner edits settings, services,
   await page.getByRole("button", { name: "Save Shop & Hours" }).click();
   await expect(page.getByText("Shop profile & operating hours saved.")).toBeVisible();
 
-  // 7. Add "Express Trim" and archive "Classic Cut"
+  // 8. Add "Express Trim" and archive "Classic Cut"
   await page.getByRole("button", { name: "Services & Skills" }).click();
   await page.getByLabel("Service Name").fill("Express Trim");
   await page.getByLabel("Duration (mins)").fill("15");
@@ -113,7 +136,7 @@ test("superadmin onboards a Sri Lankan salon and owner edits settings, services,
   await classicCard.getByRole("button", { name: "Archive" }).click();
   await expect(page.getByText('Archived "Classic Cut".')).toBeVisible();
 
-  // 8. Verify storefront reflects updated name, Maps link, new service, and hides archived service
+  // 9. Verify storefront reflects updated name, Maps link, new service, and hides archived service
   await page.goto(`/${newSlug}`);
   await expect(
     page.getByRole("heading", { name: "Cinnamon Glow Colombo" }),
