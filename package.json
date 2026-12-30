@@ -8,6 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test src/lib/*.test.ts",
+    "test:e2e": "playwright test",
     "seed": "tsx prisma/seed.ts",
     "contract:emit": "prisma contract emit"
   },
@@ -22,6 +24,7 @@
     "tsx": "^4.23.13"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

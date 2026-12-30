@@ -17,6 +17,11 @@ enum AppointmentStatus {
   BLOCKED
 }
 
+enum ServiceCategory {
+  GENTS
+  LADIES_UNISEX
+}
+
 model Shop {
   id            String   @id @default(uuid())
   slug          String   @unique
@@ -68,6 +73,7 @@ model Service {
   name         String
   durationMins Int     @map("duration_mins")
   price        Decimal @db.Decimal(10, 2)
+  category     ServiceCategory @default(LADIES_UNISEX)
 
   staffMembers        StaffService[]
   appointmentServices AppointmentService[]
@@ -89,7 +95,7 @@ model StaffService {
 model Customer {
   id            String   @id @default(uuid())
   phoneNumber   String   @unique @map("phone_number")
-  name          String
+  name          String?
   noShowStrikes Int      @default(0) @map("no_show_strikes")
   createdAt     DateTime @default(now()) @map("created_at")
 
@@ -113,6 +119,8 @@ model Appointment {
   actualEndTime DateTime?       @map("actual_end_time")
   status      AppointmentStatus @default(BOOKED)
   manageToken String?           @unique @default(uuid()) @map("manage_token")
+  bookingRequestId String?      @unique @map("booking_request_id")
+  totalPrice Decimal?           @db.Decimal(10, 2) @map("total_price")
   createdAt   DateTime          @default(now()) @map("created_at")
 
   services AppointmentService[]

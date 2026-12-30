@@ -38,9 +38,9 @@ UI is built. No schema migration is needed for this implementation.
 - Real UTC minutes handle daylight-saving gaps and repeated times; clients should
   display times using the returned timezone, retaining the UTC value for selection.
 
-The generator is a read-only snapshot, not a reservation. The future booking write
-path must recheck availability and serialize competing bookings per staff inside
-a database transaction before inserting. This endpoint alone cannot prevent two
-customers from booking the same slot concurrently.
+The generator is a read-only snapshot, not a reservation. The customer booking
+endpoint rechecks availability under a salon-row lock before inserting, preventing
+competing customer requests from taking the same slot. Future staff/admin booking
+writes must use the same lock. See [customer booking](customer-booking.md).
 
 Run engine tests with `npx tsx --test src/lib/availability.test.ts`.

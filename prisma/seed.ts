@@ -93,6 +93,7 @@ async function main() {
     data: {
       shopId: shop.id,
       name: "Men's Classic Haircut",
+      category: 'GENTS',
       durationMins: 30,
       price: 35.0,
     },
@@ -102,6 +103,7 @@ async function main() {
     data: {
       shopId: shop.id,
       name: 'Beard Trim & Hot Towel',
+      category: 'GENTS',
       durationMins: 20,
       price: 25.0,
     },
