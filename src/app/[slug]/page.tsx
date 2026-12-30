@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getShopOperatingStatus } from "@/lib/shop-status";
 import { localDate, shopTimeZone } from "@/lib/shop-time";
 import BookingPage from "./booking-page";
 import "./booking.css";
@@ -21,6 +22,8 @@ export default async function Page({
     select: {
       name: true,
       address: true,
+      mapsUrl: true,
+      logoUrl: true,
       phoneNumber: true,
       timeZone: true,
       settings: true,
@@ -41,6 +44,7 @@ export default async function Page({
         select: {
           id: true,
           name: true,
+          avatarUrl: true,
           services: { select: { serviceId: true } },
         },
       },
@@ -48,22 +52,33 @@ export default async function Page({
   });
   if (!shop) notFound();
   const timeZone = shopTimeZone(slug, shop.timeZone);
+  const isOpen = shop.settings?.isBookingOpen ?? false;
+  const operatingStatus = getShopOperatingStatus(
+    shop.settings?.operatingHours,
+    timeZone,
+    isOpen,
+  );
   return (
     <BookingPage
       shop={{
         slug,
         name: shop.name,
         address: shop.address,
+        mapsUrl: shop.mapsUrl,
+        logoUrl: shop.logoUrl,
         phone: shop.phoneNumber,
         timeZone,
         today: localDate(new Date(), timeZone),
         maxAdvanceDays: shop.settings?.maxAdvanceDays ?? 14,
-        isOpen: shop.settings?.isBookingOpen ?? false,
+        cancelCutoffMins: shop.settings?.cancelCutoffMins ?? 60,
+        isOpen,
+        operatingStatus,
         services: shop.services.map((s) => ({ ...s, price: Number(s.price) })),
         staff: shop.staff.map((s) => ({
           id: s.id,
           name: s.name,
-          serviceIds: s.services.map((s) => s.serviceId),
+          avatarUrl: s.avatarUrl,
+          serviceIds: s.services.map((svc) => svc.serviceId),
         })),
       }}
     />

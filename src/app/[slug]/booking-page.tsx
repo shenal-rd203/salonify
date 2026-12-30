@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ShopOperatingStatus } from "@/lib/shop-status";
 
 type Category = "GENTS" | "LADIES_UNISEX";
 type Service = {
@@ -14,13 +15,17 @@ type Shop = {
   slug: string;
   name: string;
   address: string | null;
+  mapsUrl: string | null;
+  logoUrl: string | null;
   phone: string;
   timeZone: string;
   today: string;
   maxAdvanceDays: number;
+  cancelCutoffMins: number;
   isOpen: boolean;
+  operatingStatus: ShopOperatingStatus;
   services: Service[];
-  staff: { id: string; name: string; serviceIds: string[] }[];
+  staff: { id: string; name: string; avatarUrl: string | null; serviceIds: string[] }[];
 };
 type Slot = { startTime: string; endTime: string; staffIds: string[] };
 type Confirmation = {
@@ -29,9 +34,19 @@ type Confirmation = {
   staffName: string;
   startTime: string;
   total: string;
+  notes: string | null;
 };
+
 const money = (n: number) =>
   `Rs. ${n.toLocaleString("en-LK", { maximumFractionDigits: 2 })}`;
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .map((n) => n[0] || "")
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "S";
 const categories: { id: Category; label: string }[] = [
   { id: "GENTS", label: "Gents Services" },
   { id: "LADIES_UNISEX", label: "Ladies / Unisex Services" },
@@ -53,20 +68,25 @@ export default function BookingPage({ shop }: { shop: Shop }) {
   const [refresh, setRefresh] = useState(0);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
+  const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const requestRef = useRef<{ fingerprint: string; id: string } | null>(null);
   const submitting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+
   const selected = shop.services.filter((s) => ids.includes(s.id));
   const total = selected.reduce((n, s) => n + s.price, 0);
   const duration = selected.reduce((n, s) => n + s.durationMins, 0);
   const eligible = shop.staff.filter((s) =>
     ids.every((id) => s.serviceIds.includes(id)),
   );
-  const key = JSON.stringify([ids, staffId, date, refresh]);
+  const autoStaff = ids.length > 0 && eligible.length === 1 ? eligible[0] : null;
+  const effectiveStaffId = autoStaff ? autoStaff.id : staffId;
+  const key = JSON.stringify([ids, effectiveStaffId, date, refresh]);
   const loading = availability?.key !== key;
+
   const time = (iso: string) =>
     new Intl.DateTimeFormat("en-LK", {
       timeZone: shop.timeZone,
@@ -93,12 +113,13 @@ export default function BookingPage({ shop }: { shop: Shop }) {
   useEffect(() => {
     heading.current?.focus();
   }, [step, confirmation]);
+
   useEffect(() => {
-    if (step !== 2 || !ids.length || !staffId) return;
+    if (step !== 2 || !ids.length || !effectiveStaffId) return;
     const controller = new AbortController();
     const query = new URLSearchParams({ date });
     ids.forEach((id) => query.append("serviceId", id));
-    if (staffId !== "any") query.set("staffId", staffId);
+    if (effectiveStaffId !== "any") query.set("staffId", effectiveStaffId);
     fetch(`/api/shops/${encodeURIComponent(shop.slug)}/availability?${query}`, {
       signal: controller.signal,
       cache: "no-store",
@@ -110,15 +131,16 @@ export default function BookingPage({ shop }: { shop: Shop }) {
       })
       .then((data) => setAvailability({ key, slots: data.slots }))
       .catch((e) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setAvailability({
             key,
             slots: [],
             error: e.message || "Could not load times. Please retry.",
           });
+        }
       });
     return () => controller.abort();
-  }, [step, key, ids, staffId, date, shop.slug]);
+  }, [step, key, ids, effectiveStaffId, date, shop.slug]);
 
   function changeCategory(next: Category) {
     if (next === category) return;
@@ -127,23 +149,46 @@ export default function BookingPage({ shop }: { shop: Shop }) {
       !window.confirm(
         "Switch category? Your selected services, professional and time will be cleared.",
       )
-    )
+    ) {
       return;
+    }
     setCategory(next);
     setIds([]);
     setStaffId("");
     setSlot(null);
     setError("");
   }
+
   function toggle(id: string) {
     setIds(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
     setStaffId("");
     setSlot(null);
     setError("");
   }
-  function message(c: Confirmation) {
-    return `Your appointment at ${shop.name} is confirmed!\n${selected.map((s) => s.name).join(", ")}\nProfessional: ${c.staffName}\n${fullDate(c.startTime)} at ${time(c.startTime)}\nTotal: ${money(Number(c.total))} — pay cash at the salon.\nReference: ${c.id}\nCancel anytime: ${window.location.origin}/cancel/${c.manageToken}`;
+
+  function handleContinue() {
+    setError("");
+    if (step === 0) {
+      if (autoStaff) {
+        setStaffId(autoStaff.id);
+        setStep(2);
+      } else {
+        setStep(1);
+      }
+      return;
+    }
+    setStep(step + 1);
   }
+
+  function handleBack() {
+    setError("");
+    if (step === 2 && autoStaff) {
+      setStep(0);
+      return;
+    }
+    setStep(step - 1);
+  }
+
   async function book(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current || !slot) return;
@@ -152,15 +197,17 @@ export default function BookingPage({ shop }: { shop: Shop }) {
     setError("");
     const body = {
       serviceIds: ids,
-      staffId,
+      staffId: effectiveStaffId,
       date,
       startTime: slot.startTime,
       phone,
       name,
+      notes,
     };
     const fingerprint = JSON.stringify(body);
-    if (requestRef.current?.fingerprint !== fingerprint)
+    if (requestRef.current?.fingerprint !== fingerprint) {
       requestRef.current = { fingerprint, id: crypto.randomUUID() };
+    }
     try {
       const response = await fetch(
         `/api/shops/${encodeURIComponent(shop.slug)}/bookings`,
@@ -180,7 +227,6 @@ export default function BookingPage({ shop }: { shop: Shop }) {
         throw new Error(data.error);
       }
       setConfirmation(data);
-      window.alert(`WhatsApp message preview (not sent)\n\n${message(data)}`);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Could not confirm. Please retry.",
@@ -191,6 +237,14 @@ export default function BookingPage({ shop }: { shop: Shop }) {
     }
   }
 
+  const visibleStepLabel = autoStaff
+    ? step === 0
+      ? "STEP 1 OF 3"
+      : step === 2
+        ? "STEP 2 OF 3"
+        : "STEP 3 OF 3"
+    : `STEP ${step + 1} OF 4`;
+
   return (
     <div className="booking-shell">
       <header className="booking-header">
@@ -198,28 +252,75 @@ export default function BookingPage({ shop }: { shop: Shop }) {
           salonify<span> / </span>
           {shop.name}
         </a>
-        <span className="header-note">A little time for you.</span>
+        <span className="header-note">WhatsApp-first booking</span>
       </header>
       <main className="booking-main">
         <div className="salon-intro">
-          <p className="eyebrow">YOUR NEXT GOOD HAIR DAY</p>
-          <h1>{shop.name}</h1>
-          <p>
-            {shop.address || "Your neighbourhood salon"} <span> · </span>
+          <div className="salon-brand-row">
+            {shop.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={shop.logoUrl}
+                alt={`${shop.name} logo`}
+                className="salon-logo"
+              />
+            ) : (
+              <div className="salon-logo salon-logo-fallback" aria-hidden="true">
+                {initials(shop.name)}
+              </div>
+            )}
+            <div className="salon-heading">
+              <div
+                className={`status-pill ${shop.operatingStatus.isOpenNow ? "open" : "closed"}`}
+              >
+                <span className="status-dot" aria-hidden="true" />
+                {shop.operatingStatus.label}
+              </div>
+              <h1>{shop.name}</h1>
+            </div>
+          </div>
+          <div className="salon-meta">
+            <span>{shop.address || "Your neighbourhood salon"}</span>
+            <span aria-hidden="true">·</span>
             <a href={`tel:${shop.phone}`}>{shop.phone}</a>
-          </p>
+            {shop.mapsUrl && (
+              <>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={shop.mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="maps-link"
+                >
+                  View on Google Maps ↗
+                </a>
+              </>
+            )}
+          </div>
+          {shop.operatingStatus.todayHours && (
+            <p className="salon-hours">
+              Today: {shop.operatingStatus.todayHours}
+            </p>
+          )}
         </div>
+
         {!shop.isOpen ? (
           <section className="booking-panel">
-            <h2>Online booking is currently closed</h2>
-            <p>Please call the salon to arrange your appointment.</p>
+            <h2>Online booking is currently paused</h2>
+            <p>
+              Please call{" "}
+              <a href={`tel:${shop.phone}`}>
+                <strong>{shop.phone}</strong>
+              </a>{" "}
+              to arrange your appointment directly with the salon.
+            </p>
           </section>
         ) : confirmation ? (
           <section className="booking-panel confirmation">
             <div className="success-mark">✓</div>
             <p className="eyebrow">YOU’RE ALL SET</p>
             <h2 ref={heading} tabIndex={-1}>
-              See you at the salon.
+              Booking confirmed.
             </h2>
             <p>
               {fullDate(confirmation.startTime)} ·{" "}
@@ -230,6 +331,9 @@ export default function BookingPage({ shop }: { shop: Shop }) {
               {selected.map((s) => (
                 <p key={s.id}>{s.name}</p>
               ))}
+              {confirmation.notes && (
+                <p className="confirmation-note">Note: {confirmation.notes}</p>
+              )}
               <strong>
                 {money(Number(confirmation.total))} · Pay cash at the salon
               </strong>
@@ -237,39 +341,44 @@ export default function BookingPage({ shop }: { shop: Shop }) {
             <p className="muted">Booking reference: {confirmation.id}</p>
             <a
               className="primary action-link"
-              href={`/cancel/${confirmation.manageToken}`}
+              href={`/manage/${confirmation.manageToken}`}
             >
-              Manage / cancel appointment
+              Manage or reschedule appointment
             </a>
-            <button
-              className="secondary"
-              onClick={() =>
-                window.alert(
-                  `WhatsApp message preview (not sent)\n\n${message(confirmation)}`,
-                )
-              }
-            >
-              View confirmation message
-            </button>
+            {shop.mapsUrl && (
+              <a
+                className="secondary action-link"
+                href={shop.mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Directions on Google Maps ↗
+              </a>
+            )}
             <p className="muted">
-              Save your cancellation link. You can cancel anytime.
+              Save your management link. You can reschedule or cancel online up
+              to {shop.cancelCutoffMins} minutes before your appointment.
             </p>
           </section>
         ) : (
           <>
             <nav className="stepper" aria-label="Booking progress">
-              {steps.map((label, i) => (
-                <span
-                  key={label}
-                  className={
-                    i === step ? "current" : i < step ? "complete" : ""
-                  }
-                  aria-current={i === step ? "step" : undefined}
-                >
-                  <b>{i < step ? "✓" : i + 1}</b>
-                  <span>{label}</span>
-                </span>
-              ))}
+              {steps.map((label, i) => {
+                if (autoStaff && i === 1) return null;
+                const displayIndex = autoStaff && i > 1 ? i : i + 1;
+                return (
+                  <span
+                    key={label}
+                    className={
+                      i === step ? "current" : i < step ? "complete" : ""
+                    }
+                    aria-current={i === step ? "step" : undefined}
+                  >
+                    <b>{i < step ? "✓" : displayIndex}</b>
+                    <span>{label}</span>
+                  </span>
+                );
+              })}
             </nav>
             <div className="booking-columns">
               <section className="booking-panel">
@@ -277,15 +386,12 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                   <button
                     className="back"
                     disabled={busy}
-                    onClick={() => {
-                      setStep(step - 1);
-                      setError("");
-                    }}
+                    onClick={handleBack}
                   >
                     ← Back
                   </button>
                 )}
-                <p className="eyebrow">STEP {step + 1} OF 4</p>
+                <p className="eyebrow">{visibleStepLabel}</p>
                 <h2 ref={heading} tabIndex={-1}>
                   {
                     [
@@ -382,11 +488,12 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                           }}
                         >
                           <span className="avatar">
-                            {s.name
-                              .split(" ")
-                              .map((n) => n[0])
-                              .slice(0, 2)
-                              .join("")}
+                            {s.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={s.avatarUrl} alt={s.name} />
+                            ) : (
+                              initials(s.name)
+                            )}
                           </span>
                           <span>
                             <strong>{s.name}</strong>
@@ -401,7 +508,8 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                 {step === 2 && (
                   <>
                     <p className="muted">
-                      All times are in {shop.timeZone.replaceAll("_", " ")}.
+                      {autoStaff ? `With ${autoStaff.name} · ` : ""}All times
+                      are in {shop.timeZone.replaceAll("_", " ")}.
                     </p>
                     <div className="date-strip" aria-label="Choose a date">
                       {dates.map((d) => (
@@ -465,7 +573,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                           <strong>No available times on this day</strong>
                           <p>
                             Try another date
-                            {staffId !== "any"
+                            {effectiveStaffId !== "any" && !autoStaff
                               ? " or choose Any available professional."
                               : "."}
                           </p>
@@ -478,8 +586,20 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                   <form id="booking-form" onSubmit={book}>
                     <p className="muted">Your appointment is almost ready.</p>
                     <fieldset disabled={busy}>
+                      <label htmlFor="customer-name">
+                        Your name <span>Required</span>
+                      </label>
+                      <input
+                        id="customer-name"
+                        autoComplete="name"
+                        placeholder="e.g. Kasun Perera"
+                        required
+                        maxLength={100}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                      />
                       <label htmlFor="phone">
-                        Phone number <span>Required</span>
+                        WhatsApp number <span>Required</span>
                       </label>
                       <input
                         id="phone"
@@ -492,26 +612,26 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                         onChange={(e) => setPhone(e.target.value)}
                       />
                       <small className="muted">
-                        Sri Lankan number, or an international number with
-                        country code.
+                        Sri Lankan WhatsApp mobile number (+94 7X or 07X).
                       </small>
-                      <label htmlFor="customer-name">
-                        Your name <span>Optional</span>
+                      <label htmlFor="booking-notes">
+                        Booking note <span>Optional</span>
                       </label>
-                      <input
-                        id="customer-name"
-                        autoComplete="name"
-                        placeholder="How should we call you?"
-                        maxLength={100}
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
+                      <textarea
+                        id="booking-notes"
+                        rows={3}
+                        maxLength={500}
+                        placeholder="Any preferences or extra requests (optional)"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
                       />
                     </fieldset>
                     <div className="payment-note">
                       <strong>Pay cash at the salon</strong>
                       <p>
-                        No payment needed now. Cancel anytime using your
-                        confirmation link.
+                        No payment needed now. You can reschedule or cancel
+                        online up to {shop.cancelCutoffMins} minutes before your
+                        appointment.
                       </p>
                     </div>
                   </form>
@@ -535,12 +655,12 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                     Your selected services will appear here.
                   </p>
                 )}
-                {staffId && (
+                {effectiveStaffId && (
                   <p className="summary-detail">
                     With{" "}
-                    {staffId === "any"
+                    {effectiveStaffId === "any"
                       ? "any available professional"
-                      : shop.staff.find((s) => s.id === staffId)?.name}
+                      : shop.staff.find((s) => s.id === effectiveStaffId)?.name}
                   </p>
                 )}
                 {slot && (
@@ -577,10 +697,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                         ? !staffId
                         : !slot || loading
                   }
-                  onClick={() => {
-                    setStep(step + 1);
-                    setError("");
-                  }}
+                  onClick={handleContinue}
                 >
                   Continue <span>→</span>
                 </button>

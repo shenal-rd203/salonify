@@ -33,6 +33,7 @@ export async function POST(
             existing.customer?.phoneNumber !== input.phone ||
             existing.startTime.toISOString() !== input.startTime ||
             existing.clientName !== input.name ||
+            existing.notes !== input.notes ||
             (input.staffId !== "any" && existing.staffId !== input.staffId) ||
             existing.services.length !== input.serviceIds.length ||
             existing.services.some(
@@ -51,6 +52,7 @@ export async function POST(
             endTime: existing.endTime,
             staffName: existing.staff.name,
             total: existing.totalPrice?.toString(),
+            notes: existing.notes,
           };
         }
         const { shop, availability } = await shopAvailability(
@@ -96,6 +98,7 @@ export async function POST(
             staffId,
             customerId: customer.id,
             clientName: input.name,
+            notes: input.notes,
             startTime: new Date(slot.startTime),
             endTime: new Date(slot.endTime),
             source: "WEB",
@@ -120,6 +123,7 @@ export async function POST(
           endTime: saved.endTime,
           staffName: shop.staff.find((s) => s.id === staffId)!.name,
           total: total.toString(),
+          notes: saved.notes,
         };
       },
       {

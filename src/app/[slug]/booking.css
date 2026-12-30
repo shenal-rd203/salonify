@@ -10,6 +10,7 @@
 }
 .booking-shell button,
 .booking-shell input,
+.booking-shell textarea,
 .booking-shell a {
   -webkit-tap-highlight-color: transparent;
 }
@@ -23,7 +24,8 @@
 }
 .booking-shell button:focus-visible,
 .booking-shell a:focus-visible,
-.booking-shell input:focus-visible {
+.booking-shell input:focus-visible,
+.booking-shell textarea:focus-visible {
   outline: 3px solid #666;
   outline-offset: 4px;
 }
@@ -60,23 +62,83 @@
 .salon-intro {
   margin-bottom: 32px;
 }
-.eyebrow {
-  font-size: 10px;
-  letter-spacing: 2px;
+.salon-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.salon-logo {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid #dededb;
+  flex-shrink: 0;
+  background: white;
+}
+.salon-logo-fallback {
+  display: grid;
+  place-items: center;
+  background: #171717;
+  color: white;
   font-weight: 700;
-  color: #777;
-  margin: 0 0 12px;
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}
+.salon-heading {
+  min-width: 0;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  border: 1px solid #dededb;
+  background: white;
+  color: #333;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #999;
+}
+.status-pill.open .status-dot {
+  background: #16a34a;
+}
+.status-pill.closed .status-dot {
+  background: #dc2626;
 }
 .salon-intro h1 {
-  font-size: 36px;
+  font-size: 32px;
   line-height: 1.1;
-  letter-spacing: -1.7px;
-  margin: 0 0 14px;
+  letter-spacing: -1.4px;
+  margin: 0;
 }
-.salon-intro > p:last-child {
+.salon-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
   color: #666;
-  line-height: 1.8;
+  line-height: 1.6;
+}
+.salon-hours {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #777;
+}
+.maps-link {
+  color: #171717;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .salon-intro a {
   color: inherit;
@@ -242,6 +304,12 @@
   place-items: center;
   font-size: 13px;
   flex-shrink: 0;
+  overflow: hidden;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .date-strip {
   display: flex;
@@ -396,15 +464,116 @@
   color: #777;
   font-weight: 400;
 }
-.booking-panel input {
+.booking-panel input,
+.booking-panel textarea {
   width: 100%;
   border: 1px solid #ccc;
   border-radius: 8px;
   min-height: 50px;
   padding: 13px;
   font-size: 16px;
+  font-family: inherit;
   background: white;
   color: #171717;
+  resize: vertical;
+}
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 2px;
+  font-weight: 700;
+  color: #777;
+  margin: 0 0 12px;
+}
+.confirmation-note {
+  color: #555;
+  font-size: 13px;
+  font-style: italic;
+}
+.cutoff-banner {
+  border: 1px solid #d4d4d0;
+  background: #f4f4f1;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 18px 0;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.cutoff-banner strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.manage-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.manage-confirm-box {
+  border: 1px solid #d4d4d0;
+  background: #fafaf8;
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+.reschedule-box {
+  border: 1px solid #e0e0dc;
+  background: #fafaf8;
+  border-radius: 14px;
+  padding: 18px 14px;
+  margin: 18px 0;
+  text-align: left;
+}
+.reschedule-box h3 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  letter-spacing: -0.4px;
+}
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  background: #171717;
+  color: white;
+  margin-bottom: 12px;
+}
+.status-badge.cancelled,
+.status-badge.no_show {
+  background: #efefef;
+  color: #555;
+}
+.staff-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.staff-chip-row button {
+  border: 1px solid #ccc;
+  background: white;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.staff-chip-row button.selected {
+  background: #171717;
+  color: white;
+  border-color: #171717;
+}
+.status-banner {
+  border: 1px solid #171717;
+  background: #f4f4f1;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0;
 }
 .payment-note {
   padding: 20px;
