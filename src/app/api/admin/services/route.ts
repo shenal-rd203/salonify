@@ -38,6 +38,8 @@ export async function POST(request: Request) {
         data: {
           shopId,
           name: input.name,
+          description: input.description ?? null,
+          imageUrl: input.imageUrl,
           category: input.category,
           durationMins: input.durationMins,
           price: input.price,
@@ -53,6 +55,8 @@ export async function POST(request: Request) {
       return {
         id: service.id,
         name: service.name,
+        description: service.description,
+        imageUrl: service.imageUrl,
         category: service.category,
         durationMins: service.durationMins,
         price: Number(service.price),

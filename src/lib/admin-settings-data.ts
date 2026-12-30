@@ -9,10 +9,13 @@ export type AdminSettingsPayload = {
     id: string;
     slug: string;
     name: string;
+    tagline: string | null;
+    about: string | null;
     phoneNumber: string;
     address: string | null;
     mapsUrl: string | null;
     logoUrl: string | null;
+    galleryUrls: string[];
     timeZone: string;
   };
   settings: {
@@ -26,6 +29,7 @@ export type AdminSettingsPayload = {
   staff: {
     id: string;
     name: string;
+    title: string | null;
     avatarUrl: string | null;
     displayOrder: number;
     isActive: boolean;
@@ -34,6 +38,8 @@ export type AdminSettingsPayload = {
   services: {
     id: string;
     name: string;
+    description: string | null;
+    imageUrl: string | null;
     category: "GENTS" | "LADIES_UNISEX";
     durationMins: number;
     price: number;
@@ -66,10 +72,13 @@ export async function loadAdminSettings(
       id: shop.id,
       slug: shop.slug,
       name: shop.name,
+      tagline: shop.tagline,
+      about: shop.about,
       phoneNumber: shop.phoneNumber,
       address: shop.address,
       mapsUrl: shop.mapsUrl,
       logoUrl: shop.logoUrl,
+      galleryUrls: shop.galleryUrls ?? [],
       timeZone: shop.timeZone,
     },
     settings: {
@@ -85,6 +94,7 @@ export async function loadAdminSettings(
     staff: shop.staff.map((s) => ({
       id: s.id,
       name: s.name,
+      title: s.title,
       avatarUrl: s.avatarUrl,
       displayOrder: s.displayOrder,
       isActive: s.isActive,
@@ -93,6 +103,8 @@ export async function loadAdminSettings(
     services: shop.services.map((svc) => ({
       id: svc.id,
       name: svc.name,
+      description: svc.description,
+      imageUrl: svc.imageUrl,
       category: svc.category,
       durationMins: svc.durationMins,
       price: Number(svc.price),

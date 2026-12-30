@@ -30,9 +30,17 @@ async function main() {
     data: {
       slug: shopSlug,
       name: "Studio Colombo Hair & Grooming",
+      tagline: "Hair & Grooming Studio",
+      about:
+        "Studio Colombo is a boutique hair and grooming studio on Flower Road, Colombo 07. Blending classic barbering craft with modern ladies styling, we offer unhurried appointments, tailored consultations, and instant WhatsApp booking.",
       phoneNumber: "+94771234567",
       address: "42 Flower Road, Colombo 07, Sri Lanka",
       mapsUrl: "https://maps.google.com/?q=6.9126,79.8562",
+      galleryUrls: [
+        "https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1200&q=80",
+        "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1200&q=80",
+      ],
       timeZone: "Asia/Colombo",
       whatsappApiId: "wa_demo_colombo",
     },
@@ -86,6 +94,9 @@ async function main() {
     data: {
       shopId: shop.id,
       name: "Kasun Perera",
+      title: "Master Barber & Co-Founder",
+      avatarUrl:
+        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80",
       displayOrder: 1,
       isActive: true,
     },
@@ -95,6 +106,9 @@ async function main() {
     data: {
       shopId: shop.id,
       name: "Nadeesha Perera",
+      title: "Creative Stylist & Colorist",
+      avatarUrl:
+        "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80",
       displayOrder: 2,
       isActive: true,
     },
@@ -106,6 +120,10 @@ async function main() {
     data: {
       shopId: shop.id,
       name: "Gents Classic Haircut",
+      description:
+        "Tailored scissor or clipper cut finished with a crisp neckline and styling.",
+      imageUrl:
+        "https://images.unsplash.com/photo-1599351431202-1e0f0137899a?auto=format&fit=crop&w=400&q=80",
       category: "GENTS",
       durationMins: 30,
       price: 1500.0,
@@ -117,6 +135,10 @@ async function main() {
     data: {
       shopId: shop.id,
       name: "Beard Trim & Hot Towel",
+      description:
+        "Precision beard shaping with soothing hot towel prep and beard oil finish.",
+      imageUrl:
+        "https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=400&q=80",
       category: "GENTS",
       durationMins: 20,
       price: 1000.0,
@@ -128,6 +150,10 @@ async function main() {
     data: {
       shopId: shop.id,
       name: "Ladies Wash & Blowdry",
+      description:
+        "Relaxing wash, conditioning massage, and salon-smooth round-brush blowout.",
+      imageUrl:
+        "https://images.unsplash.com/photo-1562322140-8baeececf3df?auto=format&fit=crop&w=400&q=80",
       category: "LADIES_UNISEX",
       durationMins: 45,
       price: 3000.0,
@@ -139,6 +165,10 @@ async function main() {
     data: {
       shopId: shop.id,
       name: "Full Hair Coloring & Styling",
+      description:
+        "Consultation-led single-process color with glossy seal treatment and finish.",
+      imageUrl:
+        "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=400&q=80",
       category: "LADIES_UNISEX",
       durationMins: 90,
       price: 8500.0,

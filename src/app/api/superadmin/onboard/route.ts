@@ -49,10 +49,13 @@ export async function POST(request: Request) {
           data: {
             slug: input.shop.slug,
             name: input.shop.name,
+            tagline: input.shop.tagline,
+            about: input.shop.about,
             phoneNumber: input.shop.phoneNumber,
             address: input.shop.address,
             mapsUrl: input.shop.mapsUrl,
             logoUrl: input.shop.logoUrl,
+            galleryUrls: input.shop.galleryUrls,
             timeZone: input.shop.timeZone,
             settings: {
               create: {
@@ -76,6 +79,7 @@ export async function POST(request: Request) {
             data: {
               shopId: shop.id,
               name: s.name,
+              title: s.title,
               avatarUrl: s.avatarUrl,
               displayOrder: i + 1,
               isActive: true,
@@ -102,6 +106,8 @@ export async function POST(request: Request) {
             data: {
               shopId: shop.id,
               name: svc.name,
+              description: svc.description,
+              imageUrl: svc.imageUrl,
               category: svc.category,
               durationMins: svc.durationMins,
               price: svc.price,

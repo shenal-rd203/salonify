@@ -54,10 +54,13 @@ model Shop {
   id            String   @id @default(uuid())
   slug          String   @unique
   name          String
+  tagline       String?
+  about         String?
   phoneNumber   String   @map("phone_number")
   address       String?
   mapsUrl       String?  @map("maps_url")
   logoUrl       String?  @map("logo_url")
+  galleryUrls   String[] @default([]) @map("gallery_urls")
   timeZone      String   @default("Asia/Colombo") @map("time_zone")
   whatsappApiId String?  @map("whatsapp_api_id")
   createdAt     DateTime @default(now()) @map("created_at")
@@ -92,6 +95,7 @@ model Staff {
   shopId       String  @map("shop_id")
   shop         Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
   name         String
+  title        String?
   avatarUrl    String? @map("avatar_url")
   displayOrder Int     @default(0) @map("display_order")
   isActive     Boolean @default(true) @map("is_active")
@@ -109,6 +113,8 @@ model Service {
   shopId       String          @map("shop_id")
   shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
   name         String
+  description  String?
+  imageUrl     String?         @map("image_url")
   durationMins Int             @map("duration_mins")
   price        Decimal         @db.Decimal(10, 2)
   category     ServiceCategory @default(LADIES_UNISEX)

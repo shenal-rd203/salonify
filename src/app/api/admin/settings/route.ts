@@ -65,10 +65,15 @@ export async function PUT(request: Request) {
         where: { id: shopId },
         data: {
           name: input.name,
+          ...(input.tagline !== undefined ? { tagline: input.tagline } : {}),
+          ...(input.about !== undefined ? { about: input.about } : {}),
           phoneNumber: input.phoneNumber,
           address: input.address,
           mapsUrl: input.mapsUrl,
           logoUrl: input.logoUrl,
+          ...(input.galleryUrls !== undefined
+            ? { galleryUrls: input.galleryUrls }
+            : {}),
           timeZone: input.timeZone,
         },
       });

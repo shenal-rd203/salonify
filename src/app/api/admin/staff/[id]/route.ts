@@ -1,5 +1,5 @@
 import { getCurrentAdmin, resolveAdminShop } from "@/lib/admin-auth";
-import { validateSafeUrl } from "@/lib/admin-settings";
+import { validateOptionalText, validateSafeUrl } from "@/lib/admin-settings";
 import { AvailabilityInputError } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
 
@@ -37,6 +37,7 @@ export async function PATCH(
 
       const data: {
         name?: string;
+        title?: string | null;
         avatarUrl?: string | null;
         displayOrder?: number;
         isActive?: boolean;
@@ -47,6 +48,9 @@ export async function PATCH(
           throw new AvailabilityInputError("Stylist name must be 1–100 characters");
         }
         data.name = name;
+      }
+      if (raw.title !== undefined) {
+        data.title = validateOptionalText(raw.title, "Stylist title", 60);
       }
       if (raw.avatarUrl !== undefined) {
         data.avatarUrl = validateSafeUrl(raw.avatarUrl, "Avatar URL");
@@ -100,6 +104,7 @@ export async function PATCH(
       return {
         id: staff.id,
         name: staff.name,
+        title: staff.title,
         avatarUrl: staff.avatarUrl,
         displayOrder: staff.displayOrder,
         isActive: staff.isActive,
@@ -118,6 +123,64 @@ export async function PATCH(
     console.error("Failed to update staff", error);
     return Response.json(
       { error: "Could not update stylist" },
+      { status: 503, headers },
+    );
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const headers = { "Cache-Control": "no-store" };
+  try {
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return Response.json({ error: "Unauthorized" }, { status: 401, headers });
+    }
+    if (admin.role !== "OWNER" && admin.role !== "SUPER_ADMIN") {
+      return Response.json({ error: "Forbidden" }, { status: 403, headers });
+    }
+    const { id } = await params;
+    const queryShopId = new URL(request.url).searchParams.get("shopId");
+    const shopId = await resolveAdminShop(admin, queryShopId);
+    if (!shopId) {
+      return Response.json({ error: "No salon assigned" }, { status: 403, headers });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.staff.findFirst({
+        where: { id, shopId },
+        select: { id: true },
+      });
+      if (!existing) return { kind: "not_found" as const };
+
+      const usedCount = await tx.appointment.count({
+        where: { staffId: id },
+      });
+      if (usedCount > 0) return { kind: "in_use" as const };
+
+      await tx.staff.delete({ where: { id } });
+      return { kind: "deleted" as const };
+    });
+
+    if (result.kind === "not_found") {
+      return Response.json({ error: "Stylist not found" }, { status: 404, headers });
+    }
+    if (result.kind === "in_use") {
+      return Response.json(
+        {
+          error:
+            "This stylist has existing appointments and cannot be permanently deleted. Deactivate them instead to hide them from booking.",
+        },
+        { status: 409, headers },
+      );
+    }
+    return Response.json({ deleted: true, id }, { status: 200, headers });
+  } catch (error) {
+    console.error("Failed to delete staff", error);
+    return Response.json(
+      { error: "Could not delete stylist" },
       { status: 503, headers },
     );
   }

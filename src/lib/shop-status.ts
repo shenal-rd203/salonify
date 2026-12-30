@@ -116,3 +116,56 @@ export function getShopOperatingStatus(
     todayHours,
   };
 }
+
+export type DaySchedule = {
+  day: string;
+  label: string;
+  isToday: boolean;
+  isOpen: boolean;
+  hoursText: string;
+};
+
+const ORDERED_WEEKDAYS = [
+  { key: "monday", label: "Monday" },
+  { key: "tuesday", label: "Tuesday" },
+  { key: "wednesday", label: "Wednesday" },
+  { key: "thursday", label: "Thursday" },
+  { key: "friday", label: "Friday" },
+  { key: "saturday", label: "Saturday" },
+  { key: "sunday", label: "Sunday" },
+] as const;
+
+export function getWeeklyHoursSchedule(
+  operatingHours: unknown,
+  timeZone: string,
+  now = new Date(),
+): DaySchedule[] {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  );
+  const localDate = `${parts.year}-${parts.month}-${parts.day}`;
+  const todayKey = weekdays[new Date(`${localDate}T00:00:00Z`).getUTCDay()];
+
+  return ORDERED_WEEKDAYS.map(({ key, label }) => {
+    const ranges = parseWeekdayRanges(operatingHours, key);
+    const isOpen = ranges.length > 0;
+    return {
+      day: key,
+      label,
+      isToday: key === todayKey,
+      isOpen,
+      hoursText: isOpen
+        ? ranges
+            .map((r) => `${formatMinute(r.open)} – ${formatMinute(r.close)}`)
+            .join(", ")
+        : "Closed",
+    };
+  });
+}

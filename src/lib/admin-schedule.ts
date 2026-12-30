@@ -77,7 +77,7 @@ export function computeStatusTimestamps(
   now = new Date(),
 ): { actualStartTime?: Date; actualEndTime?: Date | null } {
   if (nextStatus === "IN_CHAIR") {
-    return { actualStartTime: existingActualStart ?? now };
+    return { actualStartTime: existingActualStart ?? now, actualEndTime: null };
   }
   if (nextStatus === "COMPLETED") {
     return {

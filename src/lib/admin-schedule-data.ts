@@ -11,6 +11,8 @@ export type AdminSchedulePayload = {
     id: string;
     slug: string;
     name: string;
+    tagline: string | null;
+    logoUrl: string | null;
     phoneNumber: string;
     address: string | null;
     mapsUrl: string | null;
@@ -22,6 +24,8 @@ export type AdminSchedulePayload = {
   staff: {
     id: string;
     name: string;
+    title: string | null;
+    avatarUrl: string | null;
     isWorking: boolean;
     serviceIds: string[];
   }[];
@@ -36,6 +40,7 @@ export type AdminSchedulePayload = {
     id: string;
     staffId: string;
     staffName: string;
+    staffAvatarUrl: string | null;
     clientName: string | null;
     phoneNumber: string | null;
     noShowStrikes: number;
@@ -97,7 +102,7 @@ export async function loadAdminSchedule(
       },
       orderBy: [{ startTime: "asc" }, { createdAt: "asc" }],
       include: {
-        staff: { select: { id: true, name: true } },
+        staff: { select: { id: true, name: true, avatarUrl: true } },
         customer: {
           select: { id: true, name: true, phoneNumber: true, noShowStrikes: true },
         },
@@ -126,6 +131,8 @@ export async function loadAdminSchedule(
       id: shop.id,
       slug: shop.slug,
       name: shop.name,
+      tagline: shop.tagline,
+      logoUrl: shop.logoUrl,
       phoneNumber: shop.phoneNumber,
       address: shop.address,
       mapsUrl: shop.mapsUrl,
@@ -137,6 +144,8 @@ export async function loadAdminSchedule(
     staff: shop.staff.map((s) => ({
       id: s.id,
       name: s.name,
+      title: s.title,
+      avatarUrl: s.avatarUrl,
       isWorking: workingByStaff.get(s.id) ?? true,
       serviceIds: s.services.map((svc) => svc.serviceId),
     })),
@@ -151,6 +160,7 @@ export async function loadAdminSchedule(
       id: a.id,
       staffId: a.staffId,
       staffName: a.staff.name,
+      staffAvatarUrl: a.staff.avatarUrl,
       clientName: a.clientName ?? a.customer?.name ?? null,
       phoneNumber: a.customer?.phoneNumber ?? null,
       noShowStrikes: a.customer?.noShowStrikes ?? 0,

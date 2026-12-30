@@ -99,6 +99,41 @@ export function validateSafeUrl(value: unknown, label: string): string | null {
   return parsed.toString();
 }
 
+export function validateOptionalText(
+  value: unknown,
+  label: string,
+  maxLength: number,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") fail(`${label} must be text`);
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > maxLength) {
+    fail(`${label} must be ${maxLength} characters or fewer`);
+  }
+  return trimmed;
+}
+
+export function validateUrlList(
+  value: unknown,
+  label: string,
+  maxItems = 8,
+): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) fail(`${label} must be a list of URLs`);
+  const urls: string[] = [];
+  for (const item of value) {
+    const validated = validateSafeUrl(item, label);
+    if (validated) urls.push(validated);
+  }
+  const unique = Array.from(new Set(urls));
+  if (unique.length > maxItems) {
+    fail(`${label} can have at most ${maxItems} images`);
+  }
+  return unique;
+}
+
 export function validateSlug(value: unknown): string {
   if (typeof value !== "string") fail("Salon URL slug is required");
   const slug = value.trim().toLowerCase();
@@ -215,10 +250,13 @@ export function parseShopSettingsUpdate(value: unknown) {
 
   return {
     name,
+    tagline: validateOptionalText(v.tagline, "Tagline", 80),
+    about: validateOptionalText(v.about, "About salon", 1000),
     phoneNumber,
     address,
     mapsUrl: validateSafeUrl(v.mapsUrl, "Google Maps URL"),
     logoUrl: validateSafeUrl(v.logoUrl, "Logo URL"),
+    galleryUrls: validateUrlList(v.galleryUrls, "Gallery photos", 8),
     timeZone: validateTimeZone(v.timeZone ?? "Asia/Colombo"),
     minNoticeHours: parseIntInRange(v.minNoticeHours, "Min notice hours", 0, 168),
     maxAdvanceDays: parseIntInRange(v.maxAdvanceDays, "Max advance days", 1, 365),
@@ -252,6 +290,7 @@ export function parseStaffPayload(value: unknown) {
 
   return {
     name,
+    title: validateOptionalText(v.title, "Stylist title", 60),
     avatarUrl: validateSafeUrl(v.avatarUrl, "Avatar URL"),
     displayOrder,
     isActive,
@@ -282,6 +321,8 @@ export function parseServicePayload(value: unknown) {
 
   return {
     name,
+    description: validateOptionalText(v.description, "Service description", 300),
+    imageUrl: validateSafeUrl(v.imageUrl, "Service image URL"),
     category,
     durationMins,
     price: roundedPrice,
@@ -352,6 +393,7 @@ export function parseOnboardPayload(value: unknown) {
     seenStaff.add(key);
     return {
       name,
+      title: validateOptionalText(s.title, "Stylist title", 60) ?? null,
       avatarUrl: validateSafeUrl(s.avatarUrl, "Avatar URL"),
     };
   });
@@ -389,6 +431,10 @@ export function parseOnboardPayload(value: unknown) {
       : [];
     return {
       name,
+      description:
+        validateOptionalText(svc.description, `Description for "${name}"`, 300) ??
+        null,
+      imageUrl: validateSafeUrl(svc.imageUrl, `Image URL for "${name}"`),
       category,
       durationMins,
       price: Math.round(price * 100) / 100,
@@ -400,10 +446,14 @@ export function parseOnboardPayload(value: unknown) {
     shop: {
       slug: validateSlug(shopRaw.slug),
       name: shopName,
+      tagline: validateOptionalText(shopRaw.tagline, "Tagline", 80) ?? null,
+      about: validateOptionalText(shopRaw.about, "About salon", 1000) ?? null,
       phoneNumber: shopPhone,
       address,
       mapsUrl: validateSafeUrl(shopRaw.mapsUrl, "Google Maps URL"),
       logoUrl: validateSafeUrl(shopRaw.logoUrl, "Logo URL"),
+      galleryUrls:
+        validateUrlList(shopRaw.galleryUrls, "Gallery photos", 8) ?? [],
       timeZone: validateTimeZone(shopRaw.timeZone ?? "Asia/Colombo"),
     },
     settings: {

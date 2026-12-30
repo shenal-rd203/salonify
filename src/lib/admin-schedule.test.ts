@@ -43,9 +43,11 @@ test("computes status timestamps and preserves existing actualStartTime", () => 
 
   assert.deepEqual(computeStatusTimestamps("IN_CHAIR", null, now), {
     actualStartTime: now,
+    actualEndTime: null,
   });
   assert.deepEqual(computeStatusTimestamps("IN_CHAIR", earlier, now), {
     actualStartTime: earlier,
+    actualEndTime: null,
   });
   assert.deepEqual(computeStatusTimestamps("COMPLETED", earlier, now), {
     actualStartTime: earlier,

@@ -250,7 +250,7 @@ export default function ManageClient({
       {status === "CANCELLED" ? (
         <div className="manage-actions">
           <p role="status">Your appointment has been cancelled.</p>
-          <a className="primary action-link" href={`/${shop.slug}`}>
+          <a className="primary action-link" href={`/${shop.slug}/book`}>
             Book a new appointment
           </a>
         </div>

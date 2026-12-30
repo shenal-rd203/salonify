@@ -207,9 +207,10 @@ test("admin auth, quick add, status & strikes, attendance, pause switch, delay, 
     ),
   ).toBe(false);
 
-  // 3. One-tap status progression & no-show strike tracking
+  // 3. One-tap status progression, confirmation popups & undo / strike tracking
   const amilaCard = page.locator("article", { hasText: "Amila" });
   await amilaCard.getByRole("button", { name: "No-Show" }).click();
+  await page.getByRole("button", { name: "Confirm No-Show" }).click();
   await expect(amilaCard.getByText("⚠ 1 no-show")).toBeVisible();
 
   const customerAfterNoShow = await prisma.customer.findUnique({
@@ -226,6 +227,18 @@ test("admin auth, quick add, status & strikes, attendance, pause switch, delay, 
   await expect(amilaCard.locator(".admin-badge", { hasText: "IN CHAIR" })).toBeVisible();
   await amilaCard.getByRole("button", { name: "Complete" }).click();
   await expect(amilaCard.locator(".admin-badge", { hasText: "COMPLETED" })).toBeVisible();
+  await amilaCard.getByRole("button", { name: "Back to In Chair" }).click();
+  await expect(amilaCard.locator(".admin-badge", { hasText: "IN CHAIR" })).toBeVisible();
+  await amilaCard.getByRole("button", { name: "Complete" }).click();
+  await expect(amilaCard.locator(".admin-badge", { hasText: "COMPLETED" })).toBeVisible();
+
+  // Remove and restore time block with confirmation popup
+  const blockCard = page.locator("article", { hasText: "Lunch Break" });
+  await blockCard.getByRole("button", { name: "Remove Block" }).click();
+  await page.getByRole("button", { name: "Confirm Remove Block" }).click();
+  await expect(blockCard.locator(".admin-badge", { hasText: "CANCELLED" })).toBeVisible();
+  await blockCard.getByRole("button", { name: "Restore Block" }).click();
+  await expect(blockCard.locator(".admin-badge", { hasText: "BLOCKED" })).toBeVisible();
 
   // 4. "Who's In Today" toggle disables Ruwan's availability
   const controls = page.getByLabel("Daily operational controls");

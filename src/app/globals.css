@@ -1,15 +1,57 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f7f5;
-  --foreground: #171717;
+  /* Brand */
+  --brand-primary: #C25E4C;
+  --brand-primary-hover: #A94D3C;
+  --brand-primary-soft: #FCEEEB;
+
+  /* Neutrals */
+  --canvas: #F6F5F3;
+  --surface: #FFFFFF;
+  --border: #E5E3DF;
+  --ink: #0D0F17;
+  --muted: #5F6472;
+
+  /* Status */
+  --status-success-text: #0F7A4A;
+  --status-success-bg: #E6F7EE;
+  --status-info-text: #1D4ED8;
+  --status-info-bg: #E8F0FE;
+  --status-warning-text: #A16207;
+  --status-warning-bg: #FEF6D8;
+  --status-danger-text: #B91C1C;
+  --status-danger-bg: #FEECEC;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(13, 15, 23, 0.06);
+  --shadow-fab: 0 4px 12px rgba(13, 15, 23, 0.14);
+
+  --background: var(--canvas);
+  --foreground: var(--ink);
 }
 
 @theme inline {
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-primary-hover: var(--brand-primary-hover);
+  --color-brand-primary-soft: var(--brand-primary-soft);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-status-success: var(--status-success-text);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-info: var(--status-info-text);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-warning: var(--status-warning-text);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-danger: var(--status-danger-text);
+  --color-status-danger-bg: var(--status-danger-bg);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
+  --font-heading: var(--font-plus-jakarta-sans);
 }
 
 html,
@@ -19,9 +61,17 @@ body {
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-plus-jakarta-sans), var(--font-inter), sans-serif;
+  letter-spacing: -0.02em;
 }
 
 button,

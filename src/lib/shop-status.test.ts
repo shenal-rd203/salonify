@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getShopOperatingStatus } from "./shop-status";
+import { getShopOperatingStatus, getWeeklyHoursSchedule } from "./shop-status";
 
 const hours = {
   monday: [
@@ -69,4 +69,21 @@ test("reports paused when online booking is disabled", () => {
   assert.equal(paused.isOpenNow, false);
   assert.equal(paused.label, "Online bookings paused");
   assert.equal(paused.todayHours, "9:00 AM – 1:00 PM, 2:00 PM – 7:30 PM");
+});
+
+test("builds ordered 7-day schedule with split shifts and isToday flag", () => {
+  const weekly = getWeeklyHoursSchedule(
+    hours,
+    "Asia/Colombo",
+    new Date("2026-09-07T05:00:00.000Z"), // Monday in SLST
+  );
+  assert.equal(weekly.length, 7);
+  assert.equal(weekly[0].day, "monday");
+  assert.equal(weekly[0].isToday, true);
+  assert.equal(weekly[0].isOpen, true);
+  assert.equal(weekly[0].hoursText, "9:00 AM – 1:00 PM, 2:00 PM – 7:30 PM");
+  assert.equal(weekly[6].day, "sunday");
+  assert.equal(weekly[6].isToday, false);
+  assert.equal(weekly[6].isOpen, false);
+  assert.equal(weekly[6].hoursText, "Closed");
 });

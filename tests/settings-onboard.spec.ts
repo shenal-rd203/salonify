@@ -124,17 +124,71 @@ test("superadmin lands on /superadmin, switches salons via ?shopId, onboards, an
   await page.getByRole("button", { name: "Save Shop & Hours" }).click();
   await expect(page.getByText("Shop profile & operating hours saved.")).toBeVisible();
 
-  // 8. Add "Express Trim" and archive "Classic Cut"
+  // Add, edit, and remove a gallery photo immediately
+  const galleryUrl1 = "https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=800&q=80";
+  const galleryUrl2 = "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80";
+  await page.getByLabel("Add gallery photo URL").fill(galleryUrl1);
+  await page.getByRole("button", { name: "+ Add", exact: true }).click();
+  await expect(page.getByText("Gallery photo added.")).toBeVisible();
+
+  const galleryInput = page.getByLabel("Gallery photo 1 URL");
+  await galleryInput.fill(galleryUrl2);
+  await page.locator(".settings-gallery-row").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Gallery photo updated.")).toBeVisible();
+
+  await page.locator(".settings-gallery-row").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Gallery photo removed.")).toBeVisible();
+
+  // 8. Add "Express Trim", edit it & remove its image, archive "Classic Cut", and delete a temp service
   await page.getByRole("button", { name: "Services & Skills" }).click();
   await page.getByLabel("Service Name").fill("Express Trim");
   await page.getByLabel("Duration (mins)").fill("15");
   await page.getByLabel("Price (LKR)").fill("900");
+  await page.getByLabel("Image URL (optional)").fill(galleryUrl1);
   await page.getByRole("button", { name: "+ Add Service" }).click();
   await expect(page.getByText('Added service "Express Trim".')).toBeVisible();
+
+  const expressCard = page.locator("article", { hasText: "Express Trim" });
+  await expressCard.getByRole("button", { name: "Edit" }).click();
+  await expressCard.getByLabel("Description (optional)").fill("Quick tidy cut");
+  await expressCard.getByRole("button", { name: "Remove image" }).click();
+  await expressCard.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText('Saved changes to "Express Trim".')).toBeVisible();
+  await expect(expressCard.getByText("Quick tidy cut")).toBeVisible();
+  await expect(expressCard.locator("img")).toHaveCount(0);
+
+  // Add & delete an unused service
+  await page.getByLabel("Service Name").fill("Temp Service");
+  await page.getByRole("button", { name: "+ Add Service" }).click();
+  await expect(page.getByText('Added service "Temp Service".')).toBeVisible();
+  const tempSvcCard = page.locator("article", { hasText: "Temp Service" });
+  await tempSvcCard.getByRole("button", { name: "Delete" }).click();
+  await tempSvcCard.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByText('Deleted service "Temp Service".')).toBeVisible();
+  await expect(tempSvcCard).toHaveCount(0);
 
   const classicCard = page.locator("article", { hasText: "Classic Cut" });
   await classicCard.getByRole("button", { name: "Archive" }).click();
   await expect(page.getByText('Archived "Classic Cut".')).toBeVisible();
+
+  // Edit & delete an unused stylist
+  await page.getByRole("button", { name: "Staff" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Temp Stylist");
+  await page.getByLabel("Role / Title (optional)").fill("Junior Barber");
+  await page.getByLabel("Avatar URL (optional)").fill(galleryUrl2);
+  await page.getByRole("button", { name: "+ Add Stylist" }).click();
+  await expect(page.getByText('Added stylist "Temp Stylist".')).toBeVisible();
+  const tempStaffCard = page.locator("article", { hasText: "Temp Stylist" });
+  await tempStaffCard.getByRole("button", { name: "Edit" }).click();
+  await tempStaffCard.getByLabel("Role / Title (optional)").fill("Senior Barber");
+  await tempStaffCard.getByRole("button", { name: "Remove photo" }).click();
+  await tempStaffCard.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText('Saved changes to "Temp Stylist".')).toBeVisible();
+  await expect(tempStaffCard.getByText(/Senior Barber/)).toBeVisible();
+  await tempStaffCard.getByRole("button", { name: "Delete" }).click();
+  await tempStaffCard.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByText('Deleted stylist "Temp Stylist".')).toBeVisible();
+  await expect(tempStaffCard).toHaveCount(0);
 
   // 9. Verify storefront reflects updated name, Maps link, new service, and hides archived service
   await page.goto(`/${newSlug}`);

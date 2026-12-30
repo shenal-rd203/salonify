@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 
 type Category = "GENTS" | "LADIES_UNISEX";
-type DraftStaff = { name: string };
+type DraftStaff = { name: string; title: string };
 type DraftService = {
   name: string;
+  description: string;
+  imageUrl: string;
   category: Category;
   durationMins: number;
   price: number;
@@ -32,6 +34,8 @@ function toSlug(name: string) {
 
 export default function OnboardClient() {
   const [name, setName] = useState("");
+  const [tagline, setTagline] = useState("");
+  const [about, setAbout] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState("+9477");
@@ -43,12 +47,14 @@ export default function OnboardClient() {
   const [ownerPassword, setOwnerPassword] = useState("");
 
   const [staff, setStaff] = useState<DraftStaff[]>([
-    { name: "" },
-    { name: "" },
+    { name: "", title: "" },
+    { name: "", title: "" },
   ]);
   const [services, setServices] = useState<DraftService[]>([
     {
       name: "",
+      description: "",
+      imageUrl: "",
       category: "GENTS",
       durationMins: 30,
       price: 1500,
@@ -69,6 +75,8 @@ export default function OnboardClient() {
       if (parsed.shop && typeof parsed.shop === "object") {
         const s = parsed.shop as Record<string, unknown>;
         if (typeof s.name === "string") setName(s.name);
+        if (typeof s.tagline === "string") setTagline(s.tagline);
+        if (typeof s.about === "string") setAbout(s.about);
         if (typeof s.slug === "string") {
           setSlug(s.slug);
           setSlugEdited(true);
@@ -85,9 +93,14 @@ export default function OnboardClient() {
       }
       if (Array.isArray(parsed.staff)) {
         setStaff(
-          parsed.staff.map((x) => ({
-            name: typeof x === "string" ? x : String((x as { name?: string }).name ?? ""),
-          })),
+          parsed.staff.map((x) => {
+            if (typeof x === "string") return { name: x, title: "" };
+            const obj = x as { name?: string; title?: string };
+            return {
+              name: String(obj.name ?? ""),
+              title: String(obj.title ?? ""),
+            };
+          }),
         );
       }
       if (Array.isArray(parsed.services)) {
@@ -96,6 +109,8 @@ export default function OnboardClient() {
             const svc = x as Record<string, unknown>;
             return {
               name: String(svc.name ?? ""),
+              description: String(svc.description ?? ""),
+              imageUrl: String(svc.imageUrl ?? ""),
               category:
                 svc.category === "GENTS" ? "GENTS" : "LADIES_UNISEX",
               durationMins: Number(svc.durationMins ?? 30),
@@ -119,12 +134,14 @@ export default function OnboardClient() {
     setError("");
     try {
       const cleanStaff = staff
-        .map((s) => ({ name: s.name.trim() }))
+        .map((s) => ({ name: s.name.trim(), title: s.title.trim() }))
         .filter((s) => s.name.length > 0);
       const cleanServices = services
         .map((svc) => ({
           ...svc,
           name: svc.name.trim(),
+          description: svc.description.trim(),
+          imageUrl: svc.imageUrl.trim(),
         }))
         .filter((svc) => svc.name.length > 0);
 
@@ -135,6 +152,8 @@ export default function OnboardClient() {
           shop: {
             slug,
             name,
+            tagline,
+            about,
             phoneNumber,
             address,
             mapsUrl,
@@ -323,6 +342,27 @@ export default function OnboardClient() {
                     onChange={(e) => setMapsUrl(e.target.value)}
                   />
                 </div>
+                <div className="admin-field">
+                  <label htmlFor="ob-tagline">Tagline (optional)</label>
+                  <input
+                    id="ob-tagline"
+                    maxLength={80}
+                    placeholder="e.g. Boutique Hair Studio"
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="admin-field">
+                <label htmlFor="ob-about">About Salon (optional)</label>
+                <textarea
+                  id="ob-about"
+                  rows={2}
+                  maxLength={1000}
+                  placeholder="Short description shown on storefront"
+                  value={about}
+                  onChange={(e) => setAbout(e.target.value)}
+                />
               </div>
             </section>
 
@@ -370,35 +410,57 @@ export default function OnboardClient() {
                 <button
                   type="button"
                   className="admin-btn-secondary"
-                  onClick={() => setStaff((prev) => [...prev, { name: "" }])}
+                  onClick={() =>
+                    setStaff((prev) => [...prev, { name: "", title: "" }])
+                  }
                 >
                   + Add Stylist
                 </button>
               </div>
               {staff.map((s, idx) => (
-                <div key={idx} className="onboard-staff-row">
-                  <input
-                    className="admin-input"
-                    placeholder={`Stylist ${idx + 1} name`}
-                    aria-label={`Stylist ${idx + 1} name`}
-                    value={s.name}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setStaff((prev) =>
-                        prev.map((row, i) => (i === idx ? { name: val } : row)),
-                      );
-                    }}
-                  />
+                <div key={idx} className="onboard-item-row">
+                  <div className="inline-form-grid">
+                    <input
+                      className="admin-input"
+                      placeholder={`Stylist ${idx + 1} name`}
+                      aria-label={`Stylist ${idx + 1} name`}
+                      value={s.name}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStaff((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, name: val } : row,
+                          ),
+                        );
+                      }}
+                    />
+                    <input
+                      className="admin-input"
+                      placeholder="Role / title (optional)"
+                      aria-label={`Stylist ${idx + 1} title`}
+                      value={s.title}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStaff((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, title: val } : row,
+                          ),
+                        );
+                      }}
+                    />
+                  </div>
                   {staff.length > 1 && (
-                    <button
-                      type="button"
-                      className="admin-btn-danger"
-                      onClick={() =>
-                        setStaff((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                    >
-                      Remove
-                    </button>
+                    <div>
+                      <button
+                        type="button"
+                        className="admin-btn-danger"
+                        onClick={() =>
+                          setStaff((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
@@ -415,6 +477,8 @@ export default function OnboardClient() {
                       ...prev,
                       {
                         name: "",
+                        description: "",
+                        imageUrl: "",
                         category: "GENTS",
                         durationMins: 30,
                         price: 1500,
@@ -493,6 +557,42 @@ export default function OnboardClient() {
                           setServices((prev) =>
                             prev.map((r, i) =>
                               i === idx ? { ...r, price: val } : r,
+                            ),
+                          );
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="inline-form-grid">
+                    <div className="admin-field">
+                      <label>Description (optional)</label>
+                      <input
+                        aria-label={`Service ${idx + 1} description`}
+                        placeholder="Short service summary"
+                        value={svc.description}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setServices((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, description: val } : r,
+                            ),
+                          );
+                        }}
+                      />
+                    </div>
+                    <div className="admin-field">
+                      <label>Image URL (optional)</label>
+                      <input
+                        type="url"
+                        inputMode="url"
+                        aria-label={`Service ${idx + 1} image URL`}
+                        placeholder="https://..."
+                        value={svc.imageUrl}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setServices((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, imageUrl: val } : r,
                             ),
                           );
                         }}

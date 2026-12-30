@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_SL_OPERATING_HOURS,
   parseOnboardPayload,
+  parseServicePayload,
+  parseShopSettingsUpdate,
+  parseStaffPayload,
   validateOperatingHours,
   validateSafeUrl,
   validateSlug,
+  validateUrlList,
 } from "./admin-settings";
 
 test("validates split operating hours and rejects overlapping or reversed ranges", () => {
@@ -92,4 +96,58 @@ test("parses onboarding payload with Sri Lankan defaults", () => {
       services: [{ name: "Cut", category: "GENTS", durationMins: 30, price: 1000 }],
     }),
   );
+});
+
+test("validates gallery URLs and editorial storefront fields", () => {
+  assert.equal(validateUrlList(undefined, "Gallery"), undefined);
+  assert.deepEqual(
+    validateUrlList(
+      [
+        "https://images.unsplash.com/photo-1",
+        "https://images.unsplash.com/photo-1",
+        "",
+        "https://images.unsplash.com/photo-2",
+      ],
+      "Gallery",
+    ),
+    [
+      "https://images.unsplash.com/photo-1",
+      "https://images.unsplash.com/photo-2",
+    ],
+  );
+  assert.throws(() =>
+    validateUrlList(
+      Array.from({ length: 9 }, (_, i) => `https://example.com/${i}.jpg`),
+      "Gallery",
+      8,
+    ),
+  );
+  assert.throws(() => validateUrlList(["javascript:alert(1)"], "Gallery"));
+
+  const omitted = parseShopSettingsUpdate({
+    name: "Studio",
+    phoneNumber: "+94771234567",
+    minNoticeHours: 1,
+    maxAdvanceDays: 14,
+    bufferMins: 10,
+    cancelCutoffMins: 60,
+    operatingHours: DEFAULT_SL_OPERATING_HOURS,
+  });
+  assert.equal(omitted.tagline, undefined);
+  assert.equal(omitted.about, undefined);
+  assert.equal(omitted.galleryUrls, undefined);
+
+  const staff = parseStaffPayload({ name: "Kasun", title: "Master Barber" });
+  assert.equal(staff.title, "Master Barber");
+
+  const service = parseServicePayload({
+    name: "Classic Cut",
+    category: "GENTS",
+    durationMins: 30,
+    price: 1500,
+    description: "Clean scissor cut",
+    imageUrl: "https://images.unsplash.com/photo-3",
+  });
+  assert.equal(service.description, "Clean scissor cut");
+  assert.equal(service.imageUrl, "https://images.unsplash.com/photo-3");
 });

@@ -38,6 +38,7 @@ export async function POST(request: Request) {
         data: {
           shopId,
           name: input.name,
+          title: input.title ?? null,
           avatarUrl: input.avatarUrl,
           displayOrder: input.displayOrder,
           isActive: input.isActive,
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
       return {
         id: staff.id,
         name: staff.name,
+        title: staff.title,
         avatarUrl: staff.avatarUrl,
         displayOrder: staff.displayOrder,
         isActive: staff.isActive,

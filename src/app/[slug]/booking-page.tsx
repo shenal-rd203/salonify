@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ShopOperatingStatus } from "@/lib/shop-status";
 
@@ -53,11 +54,53 @@ const categories: { id: Category; label: string }[] = [
 ];
 const steps = ["Services", "Professional", "Date & time", "Your details"];
 
-export default function BookingPage({ shop }: { shop: Shop }) {
-  const [step, setStep] = useState(0);
-  const [category, setCategory] = useState<Category>("GENTS");
-  const [ids, setIds] = useState<string[]>([]);
-  const [staffId, setStaffId] = useState("");
+export default function BookingPage({
+  shop,
+  initialServiceId,
+  initialStaffId,
+}: {
+  shop: Shop;
+  initialServiceId?: string;
+  initialStaffId?: string;
+}) {
+  const matchedService = initialServiceId
+    ? shop.services.find((s) => s.id === initialServiceId) ?? null
+    : null;
+  const matchedStaff =
+    !matchedService && initialStaffId
+      ? shop.staff.find((s) => s.id === initialStaffId) ?? null
+      : null;
+
+  const initialEligibleForService = matchedService
+    ? shop.staff.filter((s) => s.serviceIds.includes(matchedService.id))
+    : [];
+  const initialAutoStaff =
+    matchedService && initialEligibleForService.length === 1
+      ? initialEligibleForService[0]
+      : null;
+  const initialStaffFirstService = matchedStaff
+    ? shop.services.find((s) => matchedStaff.serviceIds.includes(s.id)) ?? null
+    : null;
+
+  const initialCategory: Category =
+    matchedService?.category ??
+    initialStaffFirstService?.category ??
+    (shop.services.some((s) => s.category === "GENTS") ? "GENTS" : "LADIES_UNISEX");
+
+  const [step, setStep] = useState(() => {
+    if (matchedService) return initialAutoStaff ? 2 : 1;
+    return 0;
+  });
+  const [category, setCategory] = useState<Category>(initialCategory);
+  const [ids, setIds] = useState<string[]>(() =>
+    matchedService ? [matchedService.id] : [],
+  );
+  const [staffId, setStaffId] = useState(() =>
+    initialAutoStaff ? initialAutoStaff.id : "",
+  );
+  const [preferredStaffId, setPreferredStaffId] = useState(() =>
+    matchedStaff ? matchedStaff.id : "",
+  );
   const [date, setDate] = useState(shop.today);
   const [slot, setSlot] = useState<Slot | null>(null);
   const [availability, setAvailability] = useState<{
@@ -162,6 +205,7 @@ export default function BookingPage({ shop }: { shop: Shop }) {
     setCategory(next);
     setIds([]);
     setStaffId("");
+    setPreferredStaffId("");
     setSlot(null);
     setError("");
   }
@@ -180,6 +224,12 @@ export default function BookingPage({ shop }: { shop: Shop }) {
       if (autoStaff) {
         setStaffId(autoStaff.id);
         setStep(2);
+      } else if (
+        preferredStaffId &&
+        eligible.some((s) => s.id === preferredStaffId)
+      ) {
+        setStaffId(preferredStaffId);
+        setStep(2);
       } else {
         setStep(1);
       }
@@ -192,6 +242,10 @@ export default function BookingPage({ shop }: { shop: Shop }) {
     setError("");
     setMobileSummaryOpen(false);
     if (step === 2 && autoStaff) {
+      setStep(0);
+      return;
+    }
+    if (step === 2 && preferredStaffId && staffId === preferredStaffId) {
       setStep(0);
       return;
     }
@@ -257,63 +311,18 @@ export default function BookingPage({ shop }: { shop: Shop }) {
   return (
     <div className="booking-shell">
       <header className="booking-header">
-        <a href={`/${shop.slug}`} className="brand">
-          salonify<span> / </span>
-          {shop.name}
-        </a>
-        <span className="header-note">WhatsApp-first booking</span>
-      </header>
-      <main className="booking-main">
-        <div
-          className={`salon-intro ${step > 0 && !confirmation ? "salon-intro-compact" : ""}`}
+        <Link href={`/${shop.slug}`} className="brand-back-link">
+          <span aria-hidden="true">←</span>
+          <span className="brand-back-text">{shop.name}</span>
+        </Link>
+        <span
+          className={`status-pill header-status-pill ${shop.operatingStatus.isOpenNow ? "open" : "closed"}`}
         >
-          <div className="salon-brand-row">
-            {shop.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={shop.logoUrl}
-                alt={`${shop.name} logo`}
-                className="salon-logo"
-              />
-            ) : (
-              <div className="salon-logo salon-logo-fallback" aria-hidden="true">
-                {initials(shop.name)}
-              </div>
-            )}
-            <div className="salon-heading">
-              <div
-                className={`status-pill ${shop.operatingStatus.isOpenNow ? "open" : "closed"}`}
-              >
-                <span className="status-dot" aria-hidden="true" />
-                {shop.operatingStatus.label}
-              </div>
-              <h1>{shop.name}</h1>
-            </div>
-          </div>
-          <div className="salon-meta">
-            <span>{shop.address || "Your neighbourhood salon"}</span>
-            <span aria-hidden="true">·</span>
-            <a href={`tel:${shop.phone}`}>{shop.phone}</a>
-            {shop.mapsUrl && (
-              <>
-                <span aria-hidden="true">·</span>
-                <a
-                  href={shop.mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="maps-link"
-                >
-                  View on Google Maps ↗
-                </a>
-              </>
-            )}
-          </div>
-          {shop.operatingStatus.todayHours && (
-            <p className="salon-hours">
-              Today: {shop.operatingStatus.todayHours}
-            </p>
-          )}
-        </div>
+          <span className="status-dot" aria-hidden="true" />
+          {shop.operatingStatus.isOpenNow ? "Open" : "Closed"}
+        </span>
+      </header>
+      <main className="booking-main booking-main-focused">
 
         {!shop.isOpen ? (
           <section className="booking-panel">
@@ -366,6 +375,9 @@ export default function BookingPage({ shop }: { shop: Shop }) {
                 Directions on Google Maps ↗
               </a>
             )}
+            <Link className="secondary action-link" href={`/${shop.slug}`}>
+              Back to salon
+            </Link>
             <p className="muted">
               Save your management link. You can reschedule or cancel online up
               to {shop.cancelCutoffMins} minutes before your appointment.

@@ -1,15 +1,34 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getShopOperatingStatus } from "@/lib/shop-status";
-import { localDate, shopTimeZone } from "@/lib/shop-time";
-import BookingPage from "./booking-page";
-import "./booking.css";
+import { loadShopStorefront } from "@/lib/shop-storefront";
+import SalonStorefront from "./salon-storefront";
+import "./storefront.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Book an appointment | Salonify",
-  description: "Choose your services, professional and appointment time.",
-};
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const shop = await prisma.shop.findUnique({
+    where: { slug },
+    select: { name: true, tagline: true, address: true },
+  });
+  if (!shop) {
+    return {
+      title: "Salon not found | Salonify",
+    };
+  }
+  return {
+    title: `${shop.name} | Salonify`,
+    description:
+      shop.tagline ||
+      `Book appointments online at ${shop.name}${shop.address ? ` in ${shop.address}` : ""}.`,
+  };
+}
 
 export default async function Page({
   params,
@@ -17,70 +36,8 @@ export default async function Page({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const shop = await prisma.shop.findUnique({
-    where: { slug },
-    select: {
-      name: true,
-      address: true,
-      mapsUrl: true,
-      logoUrl: true,
-      phoneNumber: true,
-      timeZone: true,
-      settings: true,
-      services: {
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-        select: {
-          id: true,
-          name: true,
-          price: true,
-          durationMins: true,
-          category: true,
-        },
-      },
-      staff: {
-        where: { isActive: true },
-        orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
-        select: {
-          id: true,
-          name: true,
-          avatarUrl: true,
-          services: { select: { serviceId: true } },
-        },
-      },
-    },
-  });
+  const shop = await loadShopStorefront(slug);
   if (!shop) notFound();
-  const timeZone = shopTimeZone(slug, shop.timeZone);
-  const isOpen = shop.settings?.isBookingOpen ?? false;
-  const operatingStatus = getShopOperatingStatus(
-    shop.settings?.operatingHours,
-    timeZone,
-    isOpen,
-  );
-  return (
-    <BookingPage
-      shop={{
-        slug,
-        name: shop.name,
-        address: shop.address,
-        mapsUrl: shop.mapsUrl,
-        logoUrl: shop.logoUrl,
-        phone: shop.phoneNumber,
-        timeZone,
-        today: localDate(new Date(), timeZone),
-        maxAdvanceDays: shop.settings?.maxAdvanceDays ?? 14,
-        cancelCutoffMins: shop.settings?.cancelCutoffMins ?? 60,
-        isOpen,
-        operatingStatus,
-        services: shop.services.map((s) => ({ ...s, price: Number(s.price) })),
-        staff: shop.staff.map((s) => ({
-          id: s.id,
-          name: s.name,
-          avatarUrl: s.avatarUrl,
-          serviceIds: s.services.map((svc) => svc.serviceId),
-        })),
-      }}
-    />
-  );
+
+  return <SalonStorefront shop={shop} />;
 }

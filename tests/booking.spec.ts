@@ -100,14 +100,33 @@ test.afterAll(async () => {
 test("mobile booking auto-skips single stylist, validates inline, reschedules, redirects legacy cancel, and cancels", async ({
   page,
 }) => {
+  // 1. Storefront landing page at /[slug]
   await page.goto(`/${slug}`);
   await expect(
     page.getByRole("heading", { name: "Booking Test Salon" }),
   ).toBeVisible();
-  await expect(page.locator(".status-pill")).toBeVisible();
+  await expect(page.locator(".sf-status-pill").first()).toBeVisible();
   await expect(
     page.getByRole("link", { name: /View on Google Maps/ }),
   ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Opening times" })).toBeVisible();
+  await expect(page.getByText("Classic cut")).toBeVisible();
+
+  // Direct service "Book" CTA deep-links to /[slug]/book?serviceId=... and auto-skips single stylist
+  const classicRow = page.locator("article.sf-service-row", { hasText: "Classic cut" });
+  await classicRow.getByRole("link", { name: "Book" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}/book\\?serviceId=${serviceId}`));
+  await expect(
+    page.getByRole("heading", { name: "Make time for yourself." }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".booking-panel").getByText(/With Kasun/),
+  ).toBeVisible();
+
+  // 2. Navigate to clean /[slug]/book flow via storefront "Book now" button
+  await page.goto(`/${slug}`);
+  await page.locator(".sf-store-bottom").getByRole("link", { name: "Book now" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${slug}/book$`));
 
   await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
   await page.getByRole("button", { name: /Classic cut/ }).click();
@@ -344,6 +363,13 @@ test("multi-staff picker, desktop layout, and missing salon", async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/${slug}`);
+  await expect(page.locator(".sf-sticky-card")).toBeVisible();
+  await page.screenshot({
+    path: "test-results/desktop-storefront.png",
+    fullPage: true,
+  });
+
+  await page.goto(`/${slug}/book`);
   await expect(page.locator(".booking-summary")).toBeVisible();
   await page.screenshot({
     path: "test-results/desktop-booking.png",
@@ -368,6 +394,13 @@ test("multi-staff picker, desktop layout, and missing salon", async ({
     path: "test-results/mobile-booking.png",
     fullPage: true,
   });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  await page.goto(`/${slug}`);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

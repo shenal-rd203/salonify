@@ -14,6 +14,7 @@ const ALLOWED_STATUSES = new Set<AppointmentStatus>([
   "COMPLETED",
   "NO_SHOW",
   "CANCELLED",
+  "BLOCKED",
 ]);
 
 export async function PATCH(
@@ -52,6 +53,7 @@ export async function PATCH(
         where: { id, shopId },
         select: {
           id: true,
+          source: true,
           status: true,
           customerId: true,
           actualStartTime: true,
@@ -59,8 +61,15 @@ export async function PATCH(
       });
       if (!existing) return { kind: "not_found" as const };
 
-      if (existing.status === "BLOCKED" && nextStatus !== "CANCELLED") {
+      if (
+        existing.source === "BLOCK" &&
+        nextStatus !== "CANCELLED" &&
+        nextStatus !== "BLOCKED"
+      ) {
         return { kind: "blocked_invalid" as const };
+      }
+      if (existing.source !== "BLOCK" && nextStatus === "BLOCKED") {
+        return { kind: "not_block_invalid" as const };
       }
 
       const strikeDelta = computeStrikeDelta(existing.status, nextStatus);
@@ -113,7 +122,13 @@ export async function PATCH(
     }
     if (result.kind === "blocked_invalid") {
       return Response.json(
-        { error: "Time blocks can only be cancelled." },
+        { error: "Time blocks can only be blocked or cancelled." },
+        { status: 400, headers },
+      );
+    }
+    if (result.kind === "not_block_invalid") {
+      return Response.json(
+        { error: "Only time blocks can be restored to blocked." },
         { status: 400, headers },
       );
     }

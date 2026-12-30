@@ -206,7 +206,7 @@ export default function Home() {
         <section id="pilot" className="sf-section sf-section-white">
           <div className="sf-container">
             <div className="sf-pilot-band">
-              <p className="sf-eyebrow" style={{ color: "#a3a3a0", margin: 0 }}>
+              <p className="sf-eyebrow sf-pilot-eyebrow">
                 30-Day Ghost Trial
               </p>
               <h2>Keep your paper diary while you test it risk-free.</h2>
