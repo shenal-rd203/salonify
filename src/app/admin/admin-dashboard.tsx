@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { AdminSchedulePayload } from "@/lib/admin-schedule-data";
@@ -327,6 +328,16 @@ export default function AdminDashboard({ initialData, adminUser }: Props) {
             </span>
           </div>
           <div className="admin-topbar-actions">
+            {(adminUser.role === "OWNER" || adminUser.role === "SUPER_ADMIN") && (
+              <Link href="/admin/settings" className="admin-btn-secondary">
+                Settings
+              </Link>
+            )}
+            {adminUser.role === "SUPER_ADMIN" && (
+              <Link href="/superadmin/onboard" className="admin-btn-secondary">
+                Onboard Salon
+              </Link>
+            )}
             <a
               href={`/${data.shop.slug}`}
               target="_blank"
