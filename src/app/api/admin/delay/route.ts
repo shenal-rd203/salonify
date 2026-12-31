@@ -6,6 +6,7 @@ import {
 } from "@/lib/admin-schedule";
 import { AvailabilityInputError, validateDate } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import { revalidateAvailabilityCache } from "@/lib/shop-cache";
 import { localDate, shopTimeZone } from "@/lib/shop-time";
 import {
   formatSalonDateTime,
@@ -122,6 +123,10 @@ export async function POST(request: Request) {
         { error: "Salon not found" },
         { status: 404, headers },
       );
+    }
+
+    if (result.shiftedCount > 0) {
+      revalidateAvailabilityCache(result.shopSlug);
     }
 
     const baseUrl = getAppBaseUrl(request);

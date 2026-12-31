@@ -1,10 +1,24 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
 import { loadShopStorefront } from "@/lib/shop-storefront";
 import SalonStorefront from "./salon-storefront";
 import "./storefront.css";
 
-export const revalidate = 60;
+export const revalidate = 86400;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  try {
+    const shops = await prisma.shop.findMany({
+      select: { slug: true },
+      take: 100,
+    });
+    return shops.map((s) => ({ slug: s.slug }));
+  } catch {
+    return [];
+  }
+}
 
 export async function generateMetadata({
   params,

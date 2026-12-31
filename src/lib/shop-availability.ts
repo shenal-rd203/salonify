@@ -5,8 +5,10 @@ import {
   generateAvailability,
   validateDate,
 } from "./availability";
-import { prisma } from "./prisma";
-import { getCachedShopCatalog } from "./shop-cache";
+import {
+  getCachedShopBusyWindow,
+  getCachedShopCatalog,
+} from "./shop-cache";
 import { shopTimeZone } from "./shop-time";
 
 export class BookingError extends Error {
@@ -164,7 +166,10 @@ export async function loadCachedShopAvailabilityRange({
     );
   }
 
+  const tTotalStart = performance.now();
+  const tCatalogStart = performance.now();
   const catalog = await getCachedShopCatalog(slug);
+  const catalogMs = performance.now() - tCatalogStart;
   if (!catalog) throw new BookingError("Salon not found", 404);
   if (!catalog.settings) {
     throw new BookingError("Salon booking is not configured", 503);
@@ -190,7 +195,7 @@ export async function loadCachedShopAvailabilityRange({
   const eligibleStaff = candidateStaff.filter((s) =>
     serviceIds.every((id) => s.serviceIds.includes(id)),
   );
-  const eligibleStaffIds = eligibleStaff.map((s) => s.id);
+  const eligibleStaffIdSet = new Set(eligibleStaff.map((s) => s.id));
 
   const dates = Array.from({ length: days }, (_, i) =>
     addDaysToIsoDate(startDate, i),
@@ -201,48 +206,43 @@ export async function loadCachedShopAvailabilityRange({
   const startLowerBound = new Date(
     firstBounds.start.getTime() - LOOKBACK_MS - bufferMs,
   );
+  const endAfter = new Date(firstBounds.start.getTime() - bufferMs);
 
-  const [dailySchedules, appointments] =
-    settings.isBookingOpen && eligibleStaffIds.length > 0
-      ? await Promise.all([
-          prisma.dailyStaffSchedule.findMany({
-            where: {
-              staffId: { in: eligibleStaffIds },
-              date:
-                days === 1
-                  ? new Date(dates[0])
-                  : { gte: new Date(dates[0]), lte: new Date(dates[dates.length - 1]) },
-            },
-            select: { staffId: true, date: true, isWorking: true },
-          }),
-          prisma.appointment.findMany({
-            where: {
-              shopId: catalog.id,
-              staffId: { in: eligibleStaffIds },
-              ...(excludeAppointmentId
-                ? { id: { not: excludeAppointmentId } }
-                : {}),
-              status: { not: "CANCELLED" },
-              startTime: { gte: startLowerBound, lt: lastBounds.end },
-              endTime: { gt: new Date(firstBounds.start.getTime() - bufferMs) },
-            },
-            select: {
-              staffId: true,
-              startTime: true,
-              endTime: true,
-              status: true,
-            },
-          }),
-        ])
-      : [[], []];
+  const tBusyStart = performance.now();
+  const busy =
+    settings.isBookingOpen && eligibleStaffIdSet.size > 0
+      ? await getCachedShopBusyWindow({
+          slug,
+          shopId: catalog.id,
+          startDate: dates[0],
+          endDate: dates[dates.length - 1],
+          startLowerBoundIso: startLowerBound.toISOString(),
+          endUpperBoundIso: lastBounds.end.toISOString(),
+          endAfterIso: endAfter.toISOString(),
+        })
+      : { dailySchedules: [], appointments: [] };
+  const busyMs = performance.now() - tBusyStart;
 
+  const tComputeStart = performance.now();
   const workingByStaffDate = new Map<string, boolean>();
-  for (const row of dailySchedules) {
-    workingByStaffDate.set(
-      `${row.staffId}:${row.date.toISOString().slice(0, 10)}`,
-      row.isWorking,
-    );
+  for (const row of busy.dailySchedules) {
+    if (eligibleStaffIdSet.has(row.staffId)) {
+      workingByStaffDate.set(`${row.staffId}:${row.date}`, row.isWorking);
+    }
   }
+
+  const filteredAppointments = busy.appointments
+    .filter(
+      (a) =>
+        eligibleStaffIdSet.has(a.staffId) &&
+        (!excludeAppointmentId || a.id !== excludeAppointmentId),
+    )
+    .map((a) => ({
+      staffId: a.staffId,
+      startTime: new Date(a.startTime),
+      endTime: new Date(a.endTime),
+      status: a.status,
+    }));
 
   const now = new Date();
   const byDay: Record<string, AvailabilitySlot[]> = {};
@@ -258,7 +258,7 @@ export async function loadCachedShopAvailabilityRange({
       now,
       settings,
       services: selectedServices,
-      appointments,
+      appointments: filteredAppointments,
       staff: eligibleStaff.map((s) => ({
         id: s.id,
         isActive: s.isActive,
@@ -270,6 +270,8 @@ export async function loadCachedShopAvailabilityRange({
     durationMins = generated.durationMins;
     slotIntervalMins = generated.slotIntervalMins;
   }
+  const computeMs = performance.now() - tComputeStart;
+  const totalMs = performance.now() - tTotalStart;
 
   return {
     date: dates[0],
@@ -278,5 +280,6 @@ export async function loadCachedShopAvailabilityRange({
     slotIntervalMins,
     slots: byDay[dates[0]] ?? [],
     days: byDay,
+    timings: { catalogMs, busyMs, computeMs, totalMs },
   };
 }

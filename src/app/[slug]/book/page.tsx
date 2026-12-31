@@ -1,11 +1,25 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { prisma } from "@/lib/prisma";
 import { loadShopStorefront } from "@/lib/shop-storefront";
-import { BookingPageWithParams } from "../booking-page";
+import BookingPage, { BookingPageWithParams } from "../booking-page";
 import "../booking.css";
 
-export const revalidate = 60;
+export const revalidate = 86400;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  try {
+    const shops = await prisma.shop.findMany({
+      select: { slug: true },
+      take: 100,
+    });
+    return shops.map((s) => ({ slug: s.slug }));
+  } catch {
+    return [];
+  }
+}
 
 export async function generateMetadata({
   params,
@@ -30,7 +44,7 @@ export default async function BookPage({
   if (!shop) notFound();
 
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<BookingPage shop={shop} />}>
       <BookingPageWithParams shop={shop} />
     </Suspense>
   );

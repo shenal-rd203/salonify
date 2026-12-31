@@ -41,6 +41,7 @@ export type StorefrontShop = {
   maxAdvanceDays: number;
   cancelCutoffMins: number;
   isOpen: boolean;
+  operatingHours: unknown;
   operatingStatus: ShopOperatingStatus;
   weeklyHours: DaySchedule[];
   services: StorefrontService[];
@@ -82,6 +83,7 @@ export const loadShopStorefront = cache(
       maxAdvanceDays: shop.settings?.maxAdvanceDays ?? 14,
       cancelCutoffMins: shop.settings?.cancelCutoffMins ?? 60,
       isOpen,
+      operatingHours: shop.settings?.operatingHours ?? null,
       operatingStatus,
       weeklyHours,
       services: shop.services.map((s) => ({

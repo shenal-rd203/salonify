@@ -3,14 +3,19 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ShopOperatingStatus } from "@/lib/shop-status";
-
-const SLOT_CACHE_TTL_MS = 45_000;
-const AVAILABILITY_BATCH_DAYS = 7;
-
-function slotCacheKey(serviceIds: string[], targetStaffId: string, d: string) {
-  return `${[...serviceIds].sort().join(",")}|${targetStaffId}|${d}`;
-}
+import {
+  getShopOperatingStatus,
+  type ShopOperatingStatus,
+} from "@/lib/shop-status";
+import { localDate } from "@/lib/shop-time";
+import {
+  AVAILABILITY_BATCH_DAYS,
+  clearPrefetchedSlotsByPrefix,
+  readPrefetchedSlots,
+  SLOT_CACHE_TTL_MS,
+  slotCacheKey,
+  writePrefetchedSlots,
+} from "@/lib/slot-prefetch";
 
 type Category = "GENTS" | "LADIES_UNISEX";
 type Service = {
@@ -32,6 +37,7 @@ type Shop = {
   maxAdvanceDays: number;
   cancelCutoffMins: number;
   isOpen: boolean;
+  operatingHours?: unknown;
   operatingStatus: ShopOperatingStatus;
   services: Service[];
   staff: { id: string; name: string; avatarUrl: string | null; serviceIds: string[] }[];
@@ -123,6 +129,8 @@ export default function BookingPage({
   const [preferredStaffId, setPreferredStaffId] = useState(() =>
     matchedStaff ? matchedStaff.id : "",
   );
+  const [liveStatus, setLiveStatus] = useState(shop.operatingStatus);
+  const [liveToday, setLiveToday] = useState(shop.today);
   const [date, setDate] = useState(shop.today);
   const [slot, setSlot] = useState<Slot | null>(null);
   const [slotCache, setSlotCache] = useState<
@@ -132,6 +140,56 @@ export default function BookingPage({
   const [refresh, setRefresh] = useState(0);
   const slotCacheRef = useRef<Record<string, { slots: Slot[]; fetchedAt: number }>>({});
   const inFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+  const dateRef = useRef(date);
+  const slotRef = useRef(slot);
+
+  useEffect(() => {
+    dateRef.current = date;
+  }, [date]);
+
+  useEffect(() => {
+    slotRef.current = slot;
+  }, [slot]);
+
+  // Refresh live Open/Closed status & today on mount (24h cached HTML may be from earlier).
+  useEffect(() => {
+    const syncClock = () => {
+      const now = new Date();
+      if (shop.operatingHours !== undefined) {
+        setLiveStatus(
+          getShopOperatingStatus(
+            shop.operatingHours,
+            shop.timeZone,
+            shop.isOpen,
+            now,
+          ),
+        );
+      }
+      const nextToday = localDate(now, shop.timeZone);
+      setLiveToday(nextToday);
+      if (nextToday !== dateRef.current && dateRef.current === shop.today && !slotRef.current) {
+        setDate(nextToday);
+      }
+    };
+    const timer = window.setTimeout(syncClock, 0);
+    const interval = window.setInterval(syncClock, 60_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
+  }, [shop.operatingHours, shop.timeZone, shop.isOpen, shop.today]);
+
+  // Hydrate any slots prefetched from storefront hover/touch for instant Step 2.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const prefetched = readPrefetchedSlots(shop.slug);
+      if (Object.keys(prefetched).length > 0) {
+        slotCacheRef.current = { ...prefetched, ...slotCacheRef.current };
+        setSlotCache((prev) => ({ ...prefetched, ...prev }));
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [shop.slug]);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
@@ -161,12 +219,12 @@ export default function BookingPage({
       Array.from(
         { length: Math.min(shop.maxAdvanceDays, 365) + 1 },
         (_, i) => {
-          const d = new Date(`${shop.today}T12:00:00Z`);
+          const d = new Date(`${liveToday}T12:00:00Z`);
           d.setUTCDate(d.getUTCDate() + i);
           return d.toISOString().slice(0, 10);
         },
       ),
-    [shop.today, shop.maxAdvanceDays],
+    [liveToday, shop.maxAdvanceDays],
   );
   const activeDayKey = effectiveStaffId
     ? slotCacheKey(ids, effectiveStaffId, date)
@@ -237,6 +295,7 @@ export default function BookingPage({
             };
           }
           slotCacheRef.current = { ...slotCacheRef.current, ...updates };
+          writePrefetchedSlots(shop.slug, updates);
           setSlotCache((prev) => ({ ...prev, ...updates }));
           setSlotError((prev) => (prev?.key === dayKey ? null : prev));
         })
@@ -289,18 +348,18 @@ export default function BookingPage({
   useEffect(() => {
     if (step !== 0 || !ids.length || !resolvedPrefetchStaffId) return;
     const timer = window.setTimeout(() => {
-      ensureAvailabilityLoaded(shop.today, ids, resolvedPrefetchStaffId, {
+      ensureAvailabilityLoaded(liveToday, ids, resolvedPrefetchStaffId, {
         silent: true,
       });
     }, 150);
     return () => window.clearTimeout(timer);
-  }, [step, ids, resolvedPrefetchStaffId, shop.today, ensureAvailabilityLoaded]);
+  }, [step, ids, resolvedPrefetchStaffId, liveToday, ensureAvailabilityLoaded]);
 
   // Eagerly prefetch 7-day slots on Step 1 as soon as a stylist is picked.
   useEffect(() => {
     if (step !== 1 || !ids.length || !staffId) return;
-    ensureAvailabilityLoaded(shop.today, ids, staffId, { silent: true });
-  }, [step, ids, staffId, shop.today, ensureAvailabilityLoaded]);
+    ensureAvailabilityLoaded(liveToday, ids, staffId, { silent: true });
+  }, [step, ids, staffId, liveToday, ensureAvailabilityLoaded]);
 
   // Load slots for Step 2 (instant hit when prefetched or within 7-day batch).
   const refreshRef = useRef(refresh);
@@ -315,13 +374,24 @@ export default function BookingPage({
         if (!k.startsWith(prefix)) nextRef[k] = v;
       }
       slotCacheRef.current = nextRef;
+      clearPrefetchedSlotsByPrefix(shop.slug, prefix);
       setSlotCache(nextRef);
       setSlotError((prev) => (prev?.key.startsWith(prefix) ? null : prev));
+    } else {
+      const prefetched = readPrefetchedSlots(shop.slug);
+      const dayKey = slotCacheKey(ids, effectiveStaffId, date);
+      if (!slotCacheRef.current[dayKey] && prefetched[dayKey]) {
+        slotCacheRef.current = { ...prefetched, ...slotCacheRef.current };
+        window.setTimeout(() => {
+          setSlotCache((prev) => ({ ...prefetched, ...prev }));
+        }, 0);
+        return;
+      }
     }
     ensureAvailabilityLoaded(date, ids, effectiveStaffId, {
       force: isForcedRefresh,
     });
-  }, [step, ids, effectiveStaffId, date, refresh, ensureAvailabilityLoaded]);
+  }, [step, ids, effectiveStaffId, date, refresh, shop.slug, ensureAvailabilityLoaded]);
 
   function changeCategory(next: Category) {
     if (next === category) return;
@@ -447,10 +517,10 @@ export default function BookingPage({
           <span className="brand-back-text">{shop.name}</span>
         </Link>
         <span
-          className={`status-pill header-status-pill ${shop.operatingStatus.isOpenNow ? "open" : "closed"}`}
+          className={`status-pill header-status-pill ${liveStatus.isOpenNow ? "open" : "closed"}`}
         >
           <span className="status-dot" aria-hidden="true" />
-          {shop.operatingStatus.isOpenNow ? "Open" : "Closed"}
+          {liveStatus.isOpenNow ? "Open" : "Closed"}
         </span>
       </header>
       <main className="booking-main booking-main-focused">

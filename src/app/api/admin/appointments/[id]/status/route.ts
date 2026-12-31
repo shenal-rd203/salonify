@@ -5,6 +5,7 @@ import {
   computeStrikeDelta,
 } from "@/lib/admin-schedule";
 import { prisma } from "@/lib/prisma";
+import { revalidateAvailabilityCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -57,6 +58,7 @@ export async function PATCH(
           status: true,
           customerId: true,
           actualStartTime: true,
+          shop: { select: { slug: true } },
         },
       });
       if (!existing) return { kind: "not_found" as const };
@@ -106,6 +108,7 @@ export async function PATCH(
 
       return {
         kind: "ok" as const,
+        shopSlug: existing.shop.slug,
         data: {
           id: updated.id,
           status: updated.status,
@@ -132,6 +135,7 @@ export async function PATCH(
         { status: 400, headers },
       );
     }
+    revalidateAvailabilityCache(result.shopSlug);
     return Response.json(result.data, { status: 200, headers });
   } catch (error) {
     if (error instanceof SyntaxError) {

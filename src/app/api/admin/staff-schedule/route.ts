@@ -1,6 +1,7 @@
 import { getCurrentAdmin, resolveAdminShop } from "@/lib/admin-auth";
 import { AvailabilityInputError, validateDate } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import { revalidateAvailabilityCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,7 @@ export async function PUT(request: Request) {
 
     const staff = await prisma.staff.findFirst({
       where: { id: staffId, shopId },
-      select: { id: true },
+      select: { id: true, shop: { select: { slug: true } } },
     });
     if (!staff) {
       return Response.json(
@@ -60,6 +61,7 @@ export async function PUT(request: Request) {
       },
     });
 
+    revalidateAvailabilityCache(staff.shop.slug);
     return Response.json({ staffId, date, isWorking }, { status: 200, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {

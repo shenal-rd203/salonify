@@ -1,5 +1,6 @@
 import { canModifyAppointment } from "@/lib/booking-manage";
 import { prisma } from "@/lib/prisma";
+import { revalidateAvailabilityCache } from "@/lib/shop-cache";
 import { shopTimeZone } from "@/lib/shop-time";
 import { formatSalonDateTime, sendWhatsAppNotification } from "@/lib/whatsapp";
 
@@ -85,6 +86,7 @@ export async function POST(
       data: { status: "CANCELLED" },
     });
     if (updated.count === 1) {
+      revalidateAvailabilityCache(appointment.shop.slug);
       if (appointment.customer?.phoneNumber) {
         const timeZone = shopTimeZone(
           appointment.shop.slug,

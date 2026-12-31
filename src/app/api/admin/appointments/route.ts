@@ -5,6 +5,7 @@ import { AvailabilityInputError } from "@/lib/availability";
 import { normalizeSriLankanMobile } from "@/lib/booking-input";
 import { prisma } from "@/lib/prisma";
 import { BookingError } from "@/lib/shop-availability";
+import { revalidateAvailabilityCache } from "@/lib/shop-cache";
 import { shopTimeZone } from "@/lib/shop-time";
 
 export const runtime = "nodejs";
@@ -207,23 +208,26 @@ export async function POST(request: Request) {
         });
 
         return {
-          id: saved.id,
-          staffId: saved.staffId,
-          staffName: saved.staff.name,
-          clientName: saved.clientName,
-          phoneNumber: saved.customer?.phoneNumber ?? null,
-          noShowStrikes: saved.customer?.noShowStrikes ?? 0,
-          startTime: saved.startTime.toISOString(),
-          endTime: saved.endTime.toISOString(),
-          status: saved.status,
-          source: saved.source,
-          notes: saved.notes,
-          totalPrice: saved.totalPrice !== null ? Number(saved.totalPrice) : null,
-          services: saved.services.map((s) => ({
-            id: s.service.id,
-            name: s.service.name,
-            durationMins: s.durationAtBooking ?? s.service.durationMins,
-          })),
+          shopSlug: shop.slug,
+          data: {
+            id: saved.id,
+            staffId: saved.staffId,
+            staffName: saved.staff.name,
+            clientName: saved.clientName,
+            phoneNumber: saved.customer?.phoneNumber ?? null,
+            noShowStrikes: saved.customer?.noShowStrikes ?? 0,
+            startTime: saved.startTime.toISOString(),
+            endTime: saved.endTime.toISOString(),
+            status: saved.status,
+            source: saved.source,
+            notes: saved.notes,
+            totalPrice: saved.totalPrice !== null ? Number(saved.totalPrice) : null,
+            services: saved.services.map((s) => ({
+              id: s.service.id,
+              name: s.service.name,
+              durationMins: s.durationAtBooking ?? s.service.durationMins,
+            })),
+          },
         };
       },
       {
@@ -233,7 +237,8 @@ export async function POST(request: Request) {
       },
     );
 
-    return Response.json(created, { status: 201, headers });
+    revalidateAvailabilityCache(created.shopSlug);
+    return Response.json(created.data, { status: 201, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {
       return Response.json(

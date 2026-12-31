@@ -8,6 +8,7 @@ import {
   rateLimitExceededResponse,
 } from "@/lib/rate-limit";
 import { BookingError, shopAvailability } from "@/lib/shop-availability";
+import { revalidateAvailabilityCache } from "@/lib/shop-cache";
 import { shopTimeZone } from "@/lib/shop-time";
 import {
   formatSalonDateTime,
@@ -179,6 +180,7 @@ export async function POST(
     );
 
     if (!result.isDuplicate && result.response.manageToken) {
+      revalidateAvailabilityCache(slug);
       const baseUrl = getAppBaseUrl(request);
       const totalNum = Number(result.response.total ?? 0);
       await sendWhatsAppNotification({

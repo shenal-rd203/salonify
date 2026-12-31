@@ -12,10 +12,10 @@ import {
 
 export const runtime = "nodejs";
 
-function json(body: unknown, status = 200) {
+function json(body: unknown, status = 200, extraHeaders?: HeadersInit) {
   return Response.json(body, {
     status,
-    headers: { "Cache-Control": "no-store" },
+    headers: { "Cache-Control": "no-store", ...extraHeaders },
   });
 }
 
@@ -53,22 +53,34 @@ export async function GET(
       serviceIds,
       staffId,
     });
+    const { timings } = result;
+    const timingHeader = {
+      "Server-Timing": `catalog;dur=${timings.catalogMs.toFixed(1)}, busy;dur=${timings.busyMs.toFixed(1)}, compute;dur=${timings.computeMs.toFixed(1)}, total;dur=${timings.totalMs.toFixed(1)}`,
+    };
     if (requestedDays !== null) {
-      return json({
+      return json(
+        {
+          date: result.date,
+          timeZone: result.timeZone,
+          durationMins: result.durationMins,
+          slotIntervalMins: result.slotIntervalMins,
+          days: result.days,
+        },
+        200,
+        timingHeader,
+      );
+    }
+    return json(
+      {
         date: result.date,
         timeZone: result.timeZone,
         durationMins: result.durationMins,
         slotIntervalMins: result.slotIntervalMins,
-        days: result.days,
-      });
-    }
-    return json({
-      date: result.date,
-      timeZone: result.timeZone,
-      durationMins: result.durationMins,
-      slotIntervalMins: result.slotIntervalMins,
-      slots: result.slots,
-    });
+        slots: result.slots,
+      },
+      200,
+      timingHeader,
+    );
   } catch (error) {
     if (error instanceof AvailabilityInputError)
       return json({ error: error.message }, 400);

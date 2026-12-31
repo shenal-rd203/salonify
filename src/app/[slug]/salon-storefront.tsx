@@ -1,7 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  getShopOperatingStatus,
+  getWeeklyHoursSchedule,
+} from "@/lib/shop-status";
+import { localDate } from "@/lib/shop-time";
+import {
+  AVAILABILITY_BATCH_DAYS,
+  prefetchShopAvailability,
+} from "@/lib/slot-prefetch";
 import type { StorefrontShop } from "@/lib/shop-storefront";
 
 type CategoryFilter = "ALL" | "GENTS" | "LADIES_UNISEX";
@@ -32,7 +41,55 @@ export default function SalonStorefront({ shop }: { shop: StorefrontShop }) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<string, true>>({});
   const [shareToast, setShareToast] = useState(false);
+  const [liveStatus, setLiveStatus] = useState(shop.operatingStatus);
+  const [liveWeeklyHours, setLiveWeeklyHours] = useState(shop.weeklyHours);
+  const [liveToday, setLiveToday] = useState(shop.today);
   const carouselRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncClock = () => {
+      const now = new Date();
+      setLiveStatus(
+        getShopOperatingStatus(
+          shop.operatingHours,
+          shop.timeZone,
+          shop.isOpen,
+          now,
+        ),
+      );
+      setLiveWeeklyHours(
+        getWeeklyHoursSchedule(shop.operatingHours, shop.timeZone, now),
+      );
+      setLiveToday(localDate(now, shop.timeZone));
+    };
+    const timer = window.setTimeout(syncClock, 0);
+    const interval = window.setInterval(syncClock, 60_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
+  }, [shop.operatingHours, shop.timeZone, shop.isOpen]);
+
+  const warmServiceAvailability = useCallback(
+    (serviceId: string) => {
+      if (!shop.isOpen) return;
+      const eligible = shop.staff.filter((st) => st.serviceIds.includes(serviceId));
+      const staffId = eligible.length === 1 ? eligible[0].id : "any";
+      prefetchShopAvailability({
+        slug: shop.slug,
+        date: liveToday,
+        days: Math.min(AVAILABILITY_BATCH_DAYS, shop.maxAdvanceDays + 1),
+        serviceIds: [serviceId],
+        staffId,
+      });
+    },
+    [shop.isOpen, shop.slug, shop.staff, shop.maxAdvanceDays, liveToday],
+  );
+
+  const warmFirstService = useCallback(() => {
+    const first = shop.services[0];
+    if (first) warmServiceAvailability(first.id);
+  }, [shop.services, warmServiceAvailability]);
 
   const validGallery = shop.galleryUrls.filter((url) => !failedImages[url]);
   const hasGents = shop.services.some((s) => s.category === "GENTS");
@@ -202,14 +259,14 @@ export default function SalonStorefront({ shop }: { shop: StorefrontShop }) {
 
             <div className="sf-venue-status-row">
               <span
-                className={`sf-status-pill ${shop.operatingStatus.isOpenNow ? "open" : "closed"}`}
+                className={`sf-status-pill ${liveStatus.isOpenNow ? "open" : "closed"}`}
               >
                 <span className="sf-status-dot" aria-hidden="true" />
-                {shop.operatingStatus.label}
+                {liveStatus.label}
               </span>
-              {shop.operatingStatus.todayHours && (
+              {liveStatus.todayHours && (
                 <span className="sf-today-hours">
-                  Today: {shop.operatingStatus.todayHours}
+                  Today: {liveStatus.todayHours}
                 </span>
               )}
             </div>
@@ -345,6 +402,8 @@ export default function SalonStorefront({ shop }: { shop: StorefrontShop }) {
                         <Link
                           href={`/${shop.slug}/book?serviceId=${encodeURIComponent(svc.id)}`}
                           className="sf-book-chip-btn"
+                          onPointerEnter={() => warmServiceAvailability(svc.id)}
+                          onTouchStart={() => warmServiceAvailability(svc.id)}
                         >
                           Book
                         </Link>
@@ -424,7 +483,7 @@ export default function SalonStorefront({ shop }: { shop: StorefrontShop }) {
             <h2 id="hours-heading">Opening times</h2>
             <div className="sf-info-card">
               <ul className="sf-hours-list">
-                {shop.weeklyHours.map((row) => (
+                {liveWeeklyHours.map((row) => (
                   <li
                     key={row.day}
                     className={`${row.isToday ? "today" : ""} ${row.isOpen ? "" : "closed"}`}
@@ -549,13 +608,18 @@ export default function SalonStorefront({ shop }: { shop: StorefrontShop }) {
             <h2>{shop.name}</h2>
             {shop.tagline && <p className="sf-venue-tagline">{shop.tagline}</p>}
             <span
-              className={`sf-status-pill ${shop.operatingStatus.isOpenNow ? "open" : "closed"}`}
+              className={`sf-status-pill ${liveStatus.isOpenNow ? "open" : "closed"}`}
             >
               <span className="sf-status-dot" aria-hidden="true" />
-              {shop.operatingStatus.label}
+              {liveStatus.label}
             </span>
             {shop.isOpen ? (
-              <Link href={`/${shop.slug}/book`} className="sf-primary-cta">
+              <Link
+                href={`/${shop.slug}/book`}
+                className="sf-primary-cta"
+                onPointerEnter={warmFirstService}
+                onTouchStart={warmFirstService}
+              >
                 Book now
               </Link>
             ) : (
@@ -569,8 +633,8 @@ export default function SalonStorefront({ shop }: { shop: StorefrontShop }) {
                 <strong>{shop.services.length}</strong> service
                 {shop.services.length === 1 ? "" : "s"} available
               </p>
-              {shop.operatingStatus.todayHours && (
-                <p>Today: {shop.operatingStatus.todayHours}</p>
+              {liveStatus.todayHours && (
+                <p>Today: {liveStatus.todayHours}</p>
               )}
               {shop.address && <p>{shop.address}</p>}
               <a href={`tel:${shop.phone}`} className="sf-contact-link">
@@ -598,12 +662,17 @@ export default function SalonStorefront({ shop }: { shop: StorefrontShop }) {
             {shop.services.length} service{shop.services.length === 1 ? "" : "s"}{" "}
             available
           </strong>
-          {shop.operatingStatus.todayHours && (
-            <small>{shop.operatingStatus.todayHours}</small>
+          {liveStatus.todayHours && (
+            <small>{liveStatus.todayHours}</small>
           )}
         </div>
         {shop.isOpen ? (
-          <Link href={`/${shop.slug}/book`} className="sf-store-bottom-cta">
+          <Link
+            href={`/${shop.slug}/book`}
+            className="sf-store-bottom-cta"
+            onPointerEnter={warmFirstService}
+            onTouchStart={warmFirstService}
+          >
             Book now
           </Link>
         ) : (

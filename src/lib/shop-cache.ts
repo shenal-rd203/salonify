@@ -40,8 +40,27 @@ export type CachedShopCatalog = {
   }[];
 };
 
+export type CachedBusyWindow = {
+  dailySchedules: { staffId: string; date: string; isWorking: boolean }[];
+  appointments: {
+    id: string;
+    staffId: string;
+    startTime: string;
+    endTime: string;
+    status: string;
+  }[];
+};
+
 export function shopCacheTag(slug: string): string {
   return `shop:${slug}`;
+}
+
+export function availabilityCacheTag(slug: string): string {
+  return `availability:${slug}`;
+}
+
+export function revalidateAvailabilityCache(slug: string): void {
+  revalidateTag(availabilityCacheTag(slug), { expire: 0 });
 }
 
 async function fetchShopCatalogFromDb(
@@ -151,13 +170,89 @@ export async function getCachedShopCatalog(
     ["shop-catalog", slug],
     {
       tags: [shopCacheTag(slug)],
-      revalidate: 300,
+      revalidate: 86400,
+    },
+  )();
+}
+
+export async function getCachedShopBusyWindow({
+  slug,
+  shopId,
+  startDate,
+  endDate,
+  startLowerBoundIso,
+  endUpperBoundIso,
+  endAfterIso,
+}: {
+  slug: string;
+  shopId: string;
+  startDate: string;
+  endDate: string;
+  startLowerBoundIso: string;
+  endUpperBoundIso: string;
+  endAfterIso: string;
+}): Promise<CachedBusyWindow> {
+  return unstable_cache(
+    async (): Promise<CachedBusyWindow> => {
+      const [dailySchedules, appointments] = await Promise.all([
+        prisma.dailyStaffSchedule.findMany({
+          where: {
+            staff: { shopId, isActive: true },
+            date:
+              startDate === endDate
+                ? new Date(startDate)
+                : { gte: new Date(startDate), lte: new Date(endDate) },
+          },
+          select: { staffId: true, date: true, isWorking: true },
+        }),
+        prisma.appointment.findMany({
+          where: {
+            shopId,
+            status: { not: "CANCELLED" },
+            startTime: {
+              gte: new Date(startLowerBoundIso),
+              lt: new Date(endUpperBoundIso),
+            },
+            endTime: {
+              gt: new Date(endAfterIso),
+            },
+          },
+          select: {
+            id: true,
+            staffId: true,
+            startTime: true,
+            endTime: true,
+            status: true,
+          },
+        }),
+      ]);
+
+      return {
+        dailySchedules: dailySchedules.map((row) => ({
+          staffId: row.staffId,
+          date: row.date.toISOString().slice(0, 10),
+          isWorking: row.isWorking,
+        })),
+        appointments: appointments.map((row) => ({
+          id: row.id,
+          staffId: row.staffId,
+          startTime: row.startTime.toISOString(),
+          endTime: row.endTime.toISOString(),
+          status: row.status,
+        })),
+      };
+    },
+    ["shop-busy-window", slug, startDate, endDate],
+    {
+      tags: [availabilityCacheTag(slug)],
+      revalidate: 60,
     },
   )();
 }
 
 export function revalidateShopCache(slug: string): void {
   revalidateTag(shopCacheTag(slug), { expire: 0 });
+  revalidateTag(availabilityCacheTag(slug), { expire: 0 });
   revalidatePath(`/${slug}`);
   revalidatePath(`/${slug}/book`);
 }

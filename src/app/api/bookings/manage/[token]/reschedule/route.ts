@@ -4,6 +4,7 @@ import { parseReschedule } from "@/lib/booking-input";
 import { canModifyAppointment } from "@/lib/booking-manage";
 import { prisma } from "@/lib/prisma";
 import { BookingError, shopAvailability } from "@/lib/shop-availability";
+import { revalidateAvailabilityCache } from "@/lib/shop-cache";
 import { shopTimeZone } from "@/lib/shop-time";
 import {
   formatSalonDateTime,
@@ -143,6 +144,7 @@ export async function POST(
           },
           notifyMeta: {
             shopId: current.shopId,
+            shopSlug: current.shop.slug,
             shopName: current.shop.name,
             timeZone: shopTimeZone(current.shop.slug, current.shop.timeZone),
             recipientPhone: current.customer?.phoneNumber ?? null,
@@ -158,6 +160,8 @@ export async function POST(
         maxWait: 10000,
       },
     );
+
+    revalidateAvailabilityCache(result.notifyMeta.shopSlug);
 
     if (result.notifyMeta.recipientPhone && result.notifyMeta.manageToken) {
       const baseUrl = getAppBaseUrl(request);
