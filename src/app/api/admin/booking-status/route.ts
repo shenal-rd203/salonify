@@ -1,5 +1,6 @@
 import { getCurrentAdmin, resolveAdminShop } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import { revalidateShopCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -42,10 +43,14 @@ export async function PATCH(request: Request) {
     const updated = await prisma.shopSettings.update({
       where: { shopId },
       data: { isBookingOpen: raw.isBookingOpen },
-      select: { isBookingOpen: true },
+      select: { isBookingOpen: true, shop: { select: { slug: true } } },
     });
 
-    return Response.json(updated, { status: 200, headers });
+    revalidateShopCache(updated.shop.slug);
+    return Response.json(
+      { isBookingOpen: updated.isBookingOpen },
+      { status: 200, headers },
+    );
   } catch (error) {
     if (error instanceof SyntaxError) {
       return Response.json(

@@ -3,6 +3,7 @@ import { getCurrentAdmin, resolveAdminShop } from "@/lib/admin-auth";
 import { validateOptionalText, validateSafeUrl } from "@/lib/admin-settings";
 import { AvailabilityInputError } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import { revalidateShopCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,7 @@ export async function PATCH(
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.service.findFirst({
         where: { id, shopId },
-        select: { id: true },
+        select: { id: true, shop: { select: { slug: true } } },
       });
       if (!existing) return null;
 
@@ -122,22 +123,26 @@ export async function PATCH(
         include: { staffMembers: { select: { staffId: true } } },
       });
       return {
-        id: service.id,
-        name: service.name,
-        description: service.description,
-        imageUrl: service.imageUrl,
-        category: service.category,
-        durationMins: service.durationMins,
-        price: Number(service.price),
-        isActive: service.isActive,
-        staffIds: service.staffMembers.map((m) => m.staffId),
+        slug: existing.shop.slug,
+        data: {
+          id: service.id,
+          name: service.name,
+          description: service.description,
+          imageUrl: service.imageUrl,
+          category: service.category,
+          durationMins: service.durationMins,
+          price: Number(service.price),
+          isActive: service.isActive,
+          staffIds: service.staffMembers.map((m) => m.staffId),
+        },
       };
     });
 
     if (!updated) {
       return Response.json({ error: "Service not found" }, { status: 404, headers });
     }
-    return Response.json(updated, { status: 200, headers });
+    revalidateShopCache(updated.slug);
+    return Response.json(updated.data, { status: 200, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {
       return Response.json({ error: error.message }, { status: 400, headers });
@@ -173,7 +178,7 @@ export async function DELETE(
     const result = await prisma.$transaction(async (tx) => {
       const existing = await tx.service.findFirst({
         where: { id, shopId },
-        select: { id: true },
+        select: { id: true, shop: { select: { slug: true } } },
       });
       if (!existing) return { kind: "not_found" as const };
 
@@ -183,7 +188,7 @@ export async function DELETE(
       if (usedCount > 0) return { kind: "in_use" as const };
 
       await tx.service.delete({ where: { id } });
-      return { kind: "deleted" as const };
+      return { kind: "deleted" as const, slug: existing.shop.slug };
     });
 
     if (result.kind === "not_found") {
@@ -198,6 +203,7 @@ export async function DELETE(
         { status: 409, headers },
       );
     }
+    revalidateShopCache(result.slug);
     return Response.json({ deleted: true, id }, { status: 200, headers });
   } catch (error) {
     console.error("Failed to delete service", error);

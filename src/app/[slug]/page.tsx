@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import { loadShopStorefront } from "@/lib/shop-storefront";
 import SalonStorefront from "./salon-storefront";
 import "./storefront.css";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -13,10 +12,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const shop = await prisma.shop.findUnique({
-    where: { slug },
-    select: { name: true, tagline: true, address: true },
-  });
+  const shop = await loadShopStorefront(slug);
   if (!shop) {
     return {
       title: "Salon not found | Salonify",

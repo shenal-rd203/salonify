@@ -2,6 +2,7 @@ import { getCurrentAdmin, resolveAdminShop } from "@/lib/admin-auth";
 import { validateOptionalText, validateSafeUrl } from "@/lib/admin-settings";
 import { AvailabilityInputError } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import { revalidateShopCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -31,7 +32,7 @@ export async function PATCH(
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.staff.findFirst({
         where: { id, shopId },
-        select: { id: true },
+        select: { id: true, shop: { select: { slug: true } } },
       });
       if (!existing) return null;
 
@@ -102,20 +103,24 @@ export async function PATCH(
         include: { services: { select: { serviceId: true } } },
       });
       return {
-        id: staff.id,
-        name: staff.name,
-        title: staff.title,
-        avatarUrl: staff.avatarUrl,
-        displayOrder: staff.displayOrder,
-        isActive: staff.isActive,
-        serviceIds: staff.services.map((s) => s.serviceId),
+        slug: existing.shop.slug,
+        data: {
+          id: staff.id,
+          name: staff.name,
+          title: staff.title,
+          avatarUrl: staff.avatarUrl,
+          displayOrder: staff.displayOrder,
+          isActive: staff.isActive,
+          serviceIds: staff.services.map((s) => s.serviceId),
+        },
       };
     });
 
     if (!updated) {
       return Response.json({ error: "Stylist not found" }, { status: 404, headers });
     }
-    return Response.json(updated, { status: 200, headers });
+    revalidateShopCache(updated.slug);
+    return Response.json(updated.data, { status: 200, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {
       return Response.json({ error: error.message }, { status: 400, headers });
@@ -151,7 +156,7 @@ export async function DELETE(
     const result = await prisma.$transaction(async (tx) => {
       const existing = await tx.staff.findFirst({
         where: { id, shopId },
-        select: { id: true },
+        select: { id: true, shop: { select: { slug: true } } },
       });
       if (!existing) return { kind: "not_found" as const };
 
@@ -161,7 +166,7 @@ export async function DELETE(
       if (usedCount > 0) return { kind: "in_use" as const };
 
       await tx.staff.delete({ where: { id } });
-      return { kind: "deleted" as const };
+      return { kind: "deleted" as const, slug: existing.shop.slug };
     });
 
     if (result.kind === "not_found") {
@@ -176,6 +181,7 @@ export async function DELETE(
         { status: 409, headers },
       );
     }
+    revalidateShopCache(result.slug);
     return Response.json({ deleted: true, id }, { status: 200, headers });
   } catch (error) {
     console.error("Failed to delete staff", error);

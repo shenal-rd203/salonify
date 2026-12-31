@@ -1,4 +1,5 @@
-import { prisma } from "./prisma";
+import { cache } from "react";
+import { getCachedShopCatalog } from "./shop-cache";
 import {
   getShopOperatingStatus,
   getWeeklyHoursSchedule,
@@ -46,93 +47,59 @@ export type StorefrontShop = {
   staff: StorefrontStaff[];
 };
 
-export async function loadShopStorefront(
-  slug: string,
-): Promise<StorefrontShop | null> {
-  const shop = await prisma.shop.findUnique({
-    where: { slug },
-    select: {
-      name: true,
-      tagline: true,
-      about: true,
-      address: true,
-      mapsUrl: true,
-      logoUrl: true,
-      galleryUrls: true,
-      phoneNumber: true,
-      timeZone: true,
-      settings: true,
-      services: {
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          imageUrl: true,
-          price: true,
-          durationMins: true,
-          category: true,
-        },
-      },
-      staff: {
-        where: { isActive: true },
-        orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
-        select: {
-          id: true,
-          name: true,
-          title: true,
-          avatarUrl: true,
-          services: { select: { serviceId: true } },
-        },
-      },
-    },
-  });
+export const loadShopStorefront = cache(
+  async (slug: string): Promise<StorefrontShop | null> => {
+    const shop = await getCachedShopCatalog(slug);
+    if (!shop) return null;
 
-  if (!shop) return null;
+    const timeZone = shopTimeZone(slug, shop.timeZone);
+    const isOpen = shop.settings?.isBookingOpen ?? false;
+    const now = new Date();
+    const operatingStatus = getShopOperatingStatus(
+      shop.settings?.operatingHours,
+      timeZone,
+      isOpen,
+      now,
+    );
+    const weeklyHours = getWeeklyHoursSchedule(
+      shop.settings?.operatingHours,
+      timeZone,
+      now,
+    );
 
-  const timeZone = shopTimeZone(slug, shop.timeZone);
-  const isOpen = shop.settings?.isBookingOpen ?? false;
-  const now = new Date();
-  const operatingStatus = getShopOperatingStatus(
-    shop.settings?.operatingHours,
-    timeZone,
-    isOpen,
-    now,
-  );
-  const weeklyHours = getWeeklyHoursSchedule(
-    shop.settings?.operatingHours,
-    timeZone,
-    now,
-  );
-
-  return {
-    slug,
-    name: shop.name,
-    tagline: shop.tagline,
-    about: shop.about,
-    address: shop.address,
-    mapsUrl: shop.mapsUrl,
-    logoUrl: shop.logoUrl,
-    galleryUrls: shop.galleryUrls ?? [],
-    phone: shop.phoneNumber,
-    timeZone,
-    today: localDate(now, timeZone),
-    maxAdvanceDays: shop.settings?.maxAdvanceDays ?? 14,
-    cancelCutoffMins: shop.settings?.cancelCutoffMins ?? 60,
-    isOpen,
-    operatingStatus,
-    weeklyHours,
-    services: shop.services.map((s) => ({
-      ...s,
-      price: Number(s.price),
-    })),
-    staff: shop.staff.map((s) => ({
-      id: s.id,
-      name: s.name,
-      title: s.title,
-      avatarUrl: s.avatarUrl,
-      serviceIds: s.services.map((svc) => svc.serviceId),
-    })),
-  };
-}
+    return {
+      slug,
+      name: shop.name,
+      tagline: shop.tagline,
+      about: shop.about,
+      address: shop.address,
+      mapsUrl: shop.mapsUrl,
+      logoUrl: shop.logoUrl,
+      galleryUrls: shop.galleryUrls ?? [],
+      phone: shop.phoneNumber,
+      timeZone,
+      today: localDate(now, timeZone),
+      maxAdvanceDays: shop.settings?.maxAdvanceDays ?? 14,
+      cancelCutoffMins: shop.settings?.cancelCutoffMins ?? 60,
+      isOpen,
+      operatingStatus,
+      weeklyHours,
+      services: shop.services.map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        imageUrl: s.imageUrl,
+        price: s.price,
+        durationMins: s.durationMins,
+        category: s.category,
+      })),
+      staff: shop.staff.map((s) => ({
+        id: s.id,
+        name: s.name,
+        title: s.title,
+        avatarUrl: s.avatarUrl,
+        serviceIds: s.serviceIds,
+      })),
+    };
+  },
+);

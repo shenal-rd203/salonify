@@ -1,7 +1,11 @@
 import { AvailabilityInputError, validateDate } from "@/lib/availability";
 import { canModifyAppointment } from "@/lib/booking-manage";
 import { prisma } from "@/lib/prisma";
-import { BookingError, shopAvailability } from "@/lib/shop-availability";
+import {
+  BookingError,
+  loadCachedShopAvailabilityRange,
+  parseAvailabilityDays,
+} from "@/lib/shop-availability";
 
 export const runtime = "nodejs";
 
@@ -25,6 +29,7 @@ export async function GET(
     const query = new URL(request.url).searchParams;
     const date = query.get("date") ?? "";
     validateDate(date);
+    const requestedDays = parseAvailabilityDays(query.get("days"));
     const rawStaffId = query.get("staffId") ?? undefined;
     if (rawStaffId !== undefined && (!rawStaffId || rawStaffId.length > 100)) {
       throw new AvailabilityInputError("Invalid professional selection");
@@ -91,15 +96,36 @@ export async function GET(
       );
     }
 
-    const { availability } = await shopAvailability(
-      prisma,
-      appointment.shop.slug,
-      date,
+    const result = await loadCachedShopAvailabilityRange({
+      slug: appointment.shop.slug,
+      startDate: date,
+      days: requestedDays ?? 1,
       serviceIds,
       staffId,
-      appointment.id,
+      excludeAppointmentId: appointment.id,
+    });
+    if (requestedDays !== null) {
+      return Response.json(
+        {
+          date: result.date,
+          timeZone: result.timeZone,
+          durationMins: result.durationMins,
+          slotIntervalMins: result.slotIntervalMins,
+          days: result.days,
+        },
+        { headers: HEADERS },
+      );
+    }
+    return Response.json(
+      {
+        date: result.date,
+        timeZone: result.timeZone,
+        durationMins: result.durationMins,
+        slotIntervalMins: result.slotIntervalMins,
+        slots: result.slots,
+      },
+      { headers: HEADERS },
     );
-    return Response.json(availability, { headers: HEADERS });
   } catch (error) {
     if (error instanceof AvailabilityInputError) {
       return Response.json(

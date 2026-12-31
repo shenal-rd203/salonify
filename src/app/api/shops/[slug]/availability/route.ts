@@ -1,11 +1,14 @@
 import { AvailabilityInputError, validateDate } from "@/lib/availability";
-import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
   getClientIp,
   rateLimitExceededResponse,
 } from "@/lib/rate-limit";
-import { BookingError, shopAvailability } from "@/lib/shop-availability";
+import {
+  BookingError,
+  loadCachedShopAvailabilityRange,
+  parseAvailabilityDays,
+} from "@/lib/shop-availability";
 
 export const runtime = "nodejs";
 
@@ -29,6 +32,7 @@ export async function GET(
     const query = new URL(request.url).searchParams;
     const date = query.get("date") ?? "";
     validateDate(date);
+    const requestedDays = parseAvailabilityDays(query.get("days"));
     const serviceIds = query.getAll("serviceId");
     const staffId = query.get("staffId") ?? undefined;
     if (
@@ -42,14 +46,29 @@ export async function GET(
         "Provide 1–20 distinct serviceId parameters and an optional staffId",
       );
     }
-    const { availability } = await shopAvailability(
-      prisma,
+    const result = await loadCachedShopAvailabilityRange({
       slug,
-      date,
+      startDate: date,
+      days: requestedDays ?? 1,
       serviceIds,
       staffId,
-    );
-    return json(availability);
+    });
+    if (requestedDays !== null) {
+      return json({
+        date: result.date,
+        timeZone: result.timeZone,
+        durationMins: result.durationMins,
+        slotIntervalMins: result.slotIntervalMins,
+        days: result.days,
+      });
+    }
+    return json({
+      date: result.date,
+      timeZone: result.timeZone,
+      durationMins: result.durationMins,
+      slotIntervalMins: result.slotIntervalMins,
+      slots: result.slots,
+    });
   } catch (error) {
     if (error instanceof AvailabilityInputError)
       return json({ error: error.message }, 400);

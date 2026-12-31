@@ -1,8 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ShopOperatingStatus } from "@/lib/shop-status";
+
+const SLOT_CACHE_TTL_MS = 45_000;
+const AVAILABILITY_BATCH_DAYS = 7;
+
+function slotCacheKey(serviceIds: string[], targetStaffId: string, d: string) {
+  return `${[...serviceIds].sort().join(",")}|${targetStaffId}|${d}`;
+}
 
 type Category = "GENTS" | "LADIES_UNISEX";
 type Service = {
@@ -54,6 +62,20 @@ const categories: { id: Category; label: string }[] = [
 ];
 const steps = ["Services", "Professional", "Date & time", "Your details"];
 
+export function BookingPageWithParams({ shop }: { shop: Shop }) {
+  const searchParams = useSearchParams();
+  const serviceId = searchParams.get("serviceId") ?? undefined;
+  const staffId = searchParams.get("staffId") ?? undefined;
+  return (
+    <BookingPage
+      key={`${serviceId ?? ""}:${staffId ?? ""}`}
+      shop={shop}
+      initialServiceId={serviceId}
+      initialStaffId={staffId}
+    />
+  );
+}
+
 export default function BookingPage({
   shop,
   initialServiceId,
@@ -103,12 +125,13 @@ export default function BookingPage({
   );
   const [date, setDate] = useState(shop.today);
   const [slot, setSlot] = useState<Slot | null>(null);
-  const [availability, setAvailability] = useState<{
-    key: string;
-    slots: Slot[];
-    error?: string;
-  } | null>(null);
+  const [slotCache, setSlotCache] = useState<
+    Record<string, { slots: Slot[]; fetchedAt: number }>
+  >({});
+  const [slotError, setSlotError] = useState<{ key: string; message: string } | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const slotCacheRef = useRef<Record<string, { slots: Slot[]; fetchedAt: number }>>({});
+  const inFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
@@ -128,8 +151,114 @@ export default function BookingPage({
   );
   const autoStaff = ids.length > 0 && eligible.length === 1 ? eligible[0] : null;
   const effectiveStaffId = autoStaff ? autoStaff.id : staffId;
-  const key = JSON.stringify([ids, effectiveStaffId, date, refresh]);
-  const loading = availability?.key !== key;
+  const resolvedPrefetchStaffId = autoStaff
+    ? autoStaff.id
+    : preferredStaffId && eligible.some((s) => s.id === preferredStaffId)
+      ? preferredStaffId
+      : "";
+  const dates = useMemo(
+    () =>
+      Array.from(
+        { length: Math.min(shop.maxAdvanceDays, 365) + 1 },
+        (_, i) => {
+          const d = new Date(`${shop.today}T12:00:00Z`);
+          d.setUTCDate(d.getUTCDate() + i);
+          return d.toISOString().slice(0, 10);
+        },
+      ),
+    [shop.today, shop.maxAdvanceDays],
+  );
+  const activeDayKey = effectiveStaffId
+    ? slotCacheKey(ids, effectiveStaffId, date)
+    : "";
+  const cachedEntry = activeDayKey ? slotCache[activeDayKey] : undefined;
+  const activeError =
+    slotError && slotError.key === activeDayKey ? slotError.message : undefined;
+  const loading = Boolean(effectiveStaffId && ids.length > 0) && !cachedEntry && !activeError;
+  const activeSlots = cachedEntry ? cachedEntry.slots : [];
+
+  const ensureAvailabilityLoaded = useCallback(
+    (
+      targetDate: string,
+      serviceIds: string[],
+      targetStaffId: string,
+      opts?: { force?: boolean; silent?: boolean },
+    ) => {
+      if (!serviceIds.length || !targetStaffId) return;
+      const dayKey = slotCacheKey(serviceIds, targetStaffId, targetDate);
+      const existing = slotCacheRef.current[dayKey];
+      const nowMs = Date.now();
+      if (
+        !opts?.force &&
+        existing &&
+        nowMs - existing.fetchedAt < SLOT_CACHE_TTL_MS
+      ) {
+        return;
+      }
+
+      const startIdx = dates.indexOf(targetDate);
+      const batchDays =
+        startIdx >= 0
+          ? Math.max(1, Math.min(AVAILABILITY_BATCH_DAYS, dates.length - startIdx))
+          : 1;
+      const batchKey = `${dayKey}|${batchDays}`;
+      if (!opts?.force && inFlightRef.current.has(batchKey)) return;
+
+      const query = new URLSearchParams({
+        date: targetDate,
+        days: String(batchDays),
+      });
+      serviceIds.forEach((id) => query.append("serviceId", id));
+      if (targetStaffId !== "any") query.set("staffId", targetStaffId);
+
+      const promise = fetch(
+        `/api/shops/${encodeURIComponent(shop.slug)}/availability?${query}`,
+        { cache: "no-store" },
+      )
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error);
+          return data as { days?: Record<string, Slot[]>; slots?: Slot[] };
+        })
+        .then((data) => {
+          const fetchedAt = Date.now();
+          const updates: Record<string, { slots: Slot[]; fetchedAt: number }> = {};
+          if (data.days) {
+            for (const [d, daySlots] of Object.entries(data.days)) {
+              updates[slotCacheKey(serviceIds, targetStaffId, d)] = {
+                slots: daySlots,
+                fetchedAt,
+              };
+            }
+          } else if (data.slots) {
+            updates[dayKey] = {
+              slots: data.slots,
+              fetchedAt,
+            };
+          }
+          slotCacheRef.current = { ...slotCacheRef.current, ...updates };
+          setSlotCache((prev) => ({ ...prev, ...updates }));
+          setSlotError((prev) => (prev?.key === dayKey ? null : prev));
+        })
+        .catch((e) => {
+          if (!opts?.silent) {
+            setSlotError({
+              key: dayKey,
+              message:
+                e instanceof Error
+                  ? e.message
+                  : "Could not load times. Please retry.",
+            });
+          }
+        })
+        .finally(() => {
+          inFlightRef.current.delete(batchKey);
+        });
+
+      inFlightRef.current.set(batchKey, promise);
+    },
+    [dates, shop.slug],
+  );
 
   const time = (iso: string) =>
     new Intl.DateTimeFormat("en-LK", {
@@ -151,46 +280,48 @@ export default function BookingPage({
       day: "numeric",
       month: "long",
     }).format(new Date(iso));
-  const dates = Array.from(
-    { length: Math.min(shop.maxAdvanceDays, 365) + 1 },
-    (_, i) => {
-      const d = new Date(`${shop.today}T12:00:00Z`);
-      d.setUTCDate(d.getUTCDate() + i);
-      return d.toISOString().slice(0, 10);
-    },
-  );
 
   useEffect(() => {
     heading.current?.focus();
   }, [step, confirmation]);
 
+  // Eagerly prefetch 7-day slots on Step 0 when staff resolves automatically.
+  useEffect(() => {
+    if (step !== 0 || !ids.length || !resolvedPrefetchStaffId) return;
+    const timer = window.setTimeout(() => {
+      ensureAvailabilityLoaded(shop.today, ids, resolvedPrefetchStaffId, {
+        silent: true,
+      });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [step, ids, resolvedPrefetchStaffId, shop.today, ensureAvailabilityLoaded]);
+
+  // Eagerly prefetch 7-day slots on Step 1 as soon as a stylist is picked.
+  useEffect(() => {
+    if (step !== 1 || !ids.length || !staffId) return;
+    ensureAvailabilityLoaded(shop.today, ids, staffId, { silent: true });
+  }, [step, ids, staffId, shop.today, ensureAvailabilityLoaded]);
+
+  // Load slots for Step 2 (instant hit when prefetched or within 7-day batch).
+  const refreshRef = useRef(refresh);
   useEffect(() => {
     if (step !== 2 || !ids.length || !effectiveStaffId) return;
-    const controller = new AbortController();
-    const query = new URLSearchParams({ date });
-    ids.forEach((id) => query.append("serviceId", id));
-    if (effectiveStaffId !== "any") query.set("staffId", effectiveStaffId);
-    fetch(`/api/shops/${encodeURIComponent(shop.slug)}/availability?${query}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error);
-        return data;
-      })
-      .then((data) => setAvailability({ key, slots: data.slots }))
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          setAvailability({
-            key,
-            slots: [],
-            error: e.message || "Could not load times. Please retry.",
-          });
-        }
-      });
-    return () => controller.abort();
-  }, [step, key, ids, effectiveStaffId, date, shop.slug]);
+    const isForcedRefresh = refresh !== refreshRef.current;
+    refreshRef.current = refresh;
+    if (isForcedRefresh) {
+      const prefix = `${[...ids].sort().join(",")}|${effectiveStaffId}|`;
+      const nextRef: Record<string, { slots: Slot[]; fetchedAt: number }> = {};
+      for (const [k, v] of Object.entries(slotCacheRef.current)) {
+        if (!k.startsWith(prefix)) nextRef[k] = v;
+      }
+      slotCacheRef.current = nextRef;
+      setSlotCache(nextRef);
+      setSlotError((prev) => (prev?.key.startsWith(prefix) ? null : prev));
+    }
+    ensureAvailabilityLoaded(date, ids, effectiveStaffId, {
+      force: isForcedRefresh,
+    });
+  }, [step, ids, effectiveStaffId, date, refresh, ensureAvailabilityLoaded]);
 
   function changeCategory(next: Category) {
     if (next === category) return;
@@ -563,10 +694,19 @@ export default function BookingPage({
                     </div>
                     <div aria-live="polite" aria-busy={loading}>
                       {loading ? (
-                        <p className="empty-state">Finding available times…</p>
-                      ) : availability?.error ? (
+                        <div className="availability-loading">
+                          <div className="time-grid-skeleton" aria-hidden="true">
+                            {Array.from({ length: 6 }, (_, i) => (
+                              <div key={i} className="skeleton-slot" />
+                            ))}
+                          </div>
+                          <p className="muted availability-caption">
+                            Finding available times…
+                          </p>
+                        </div>
+                      ) : activeError ? (
                         <div className="empty-state">
-                          <p>{availability.error}</p>
+                          <p>{activeError}</p>
                           <button
                             className="secondary"
                             onClick={() => setRefresh((n) => n + 1)}
@@ -574,9 +714,9 @@ export default function BookingPage({
                             Try again
                           </button>
                         </div>
-                      ) : availability?.slots.length ? (
+                      ) : activeSlots.length ? (
                         <div className="time-grid">
-                          {availability.slots.map((s) => (
+                          {activeSlots.map((s) => (
                             <button
                               key={s.startTime}
                               className={

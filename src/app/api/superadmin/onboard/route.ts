@@ -5,6 +5,7 @@ import { AvailabilityInputError } from "@/lib/availability";
 import { hashPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
 import { BookingError } from "@/lib/shop-availability";
+import { revalidateShopCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -154,6 +155,7 @@ export async function POST(request: Request) {
       },
     );
 
+    revalidateShopCache(created.shop.slug);
     return Response.json(created, { status: 201, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {

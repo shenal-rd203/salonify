@@ -2,6 +2,7 @@ import { getCurrentAdmin, resolveAdminShop } from "@/lib/admin-auth";
 import { parseServicePayload } from "@/lib/admin-settings";
 import { AvailabilityInputError } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import { revalidateShopCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -50,22 +51,29 @@ export async function POST(request: Request) {
               }
             : undefined,
         },
-        include: { staffMembers: { select: { staffId: true } } },
+        include: {
+          staffMembers: { select: { staffId: true } },
+          shop: { select: { slug: true } },
+        },
       });
       return {
-        id: service.id,
-        name: service.name,
-        description: service.description,
-        imageUrl: service.imageUrl,
-        category: service.category,
-        durationMins: service.durationMins,
-        price: Number(service.price),
-        isActive: service.isActive,
-        staffIds: service.staffMembers.map((m) => m.staffId),
+        slug: service.shop.slug,
+        data: {
+          id: service.id,
+          name: service.name,
+          description: service.description,
+          imageUrl: service.imageUrl,
+          category: service.category,
+          durationMins: service.durationMins,
+          price: Number(service.price),
+          isActive: service.isActive,
+          staffIds: service.staffMembers.map((m) => m.staffId),
+        },
       };
     });
 
-    return Response.json(created, { status: 201, headers });
+    revalidateShopCache(created.slug);
+    return Response.json(created.data, { status: 201, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {
       return Response.json({ error: error.message }, { status: 400, headers });

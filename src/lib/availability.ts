@@ -64,17 +64,50 @@ function hoursForDate(value: unknown, date: string): { open: number; close: numb
   return ranges;
 }
 
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getDateTimeFormatter(timeZone: string) {
+  let formatter = formatterCache.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    if (formatterCache.size >= 100) {
+      const oldest = formatterCache.keys().next().value;
+      if (oldest !== undefined) formatterCache.delete(oldest);
+    }
+    formatterCache.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+function localWallAndOffset(formatter: Intl.DateTimeFormat, timestamp: number) {
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let hour = 0;
+  let minute = 0;
+  for (const part of formatter.formatToParts(timestamp)) {
+    switch (part.type) {
+      case 'year': year = Number(part.value); break;
+      case 'month': month = Number(part.value); break;
+      case 'day': day = Number(part.value); break;
+      case 'hour': hour = Number(part.value); break;
+      case 'minute': minute = Number(part.value); break;
+    }
+  }
+  const dateStr = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const wallMinute = hour * 60 + minute;
+  const offsetMins = Math.round((Date.UTC(year, month - 1, day, hour, minute) - timestamp) / MINUTE);
+  return { date: dateStr, minute: wallMinute, offsetMins };
+}
+
 export function generateAvailability(input: AvailabilityInput) {
   const { date, settings, timeZone } = input;
   const bounds = dateBounds(date);
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
-  const local = (timestamp: number) => {
-    const parts = Object.fromEntries(formatter.formatToParts(timestamp).map(p => [p.type, p.value]));
-    return { date: `${parts.year}-${parts.month}-${parts.day}`, minute: Number(parts.hour) * 60 + Number(parts.minute) };
-  };
+  const formatter = getDateTimeFormatter(timeZone);
+  const local = (timestamp: number) => localWallAndOffset(formatter, timestamp);
   const now = (input.now ?? new Date()).getTime();
   if (!Number.isFinite(now)) throw new Error('Invalid current time');
   const interval = input.slotIntervalMins ?? 15;
@@ -111,6 +144,26 @@ export function generateAvailability(input: AvailabilityInput) {
     busy.set(appointment.staffId, blocks);
   }
 
+  const earliestStart = now + settings.minNoticeHours * 60 * MINUTE;
+  const startOffset = local(bounds.start.getTime()).offsetMins;
+  const midOffset = local(bounds.start.getTime() + 25 * 60 * MINUTE).offsetMins;
+  const endOffset = local(bounds.end.getTime()).offsetMins;
+
+  if (startOffset === midOffset && midOffset === endOffset) {
+    // Fast path when UTC offset is constant across the window (no DST transition).
+    const dayUtcMidnight = Date.parse(date);
+    for (const r of ranges) {
+      for (let m = r.open; m + durationMins + settings.bufferMins <= r.close; m += interval) {
+        const start = dayUtcMidnight + (m - startOffset) * MINUTE;
+        if (start < earliestStart) continue;
+        const end = start + durationMins * MINUTE;
+        const staffIds = staff.filter(s => !(busy.get(s.id) ?? []).some(b => start < b.end && end + buffer > b.start)).map(s => s.id);
+        if (staffIds.length) slots.push({ startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(), staffIds });
+      }
+    }
+    return result;
+  }
+
   // Walk real minutes, preserving both occurrences of repeated DST times and
   // never inventing local times skipped by a daylight-saving transition.
   const minutes: { timestamp: number; minute: number; range: number }[] = [];
@@ -127,7 +180,7 @@ export function generateAvailability(input: AvailabilityInput) {
   for (let i = 0; i < minutes.length; i++) {
     const { timestamp: start, minute, range } = minutes[i];
     if (range < 0 || (minute - ranges[range].open) % interval !== 0 ||
-        start < now + settings.minNoticeHours * 60 * MINUTE ||
+        start < earliestStart ||
         remaining[i] < durationMins + settings.bufferMins) continue;
     const end = start + durationMins * MINUTE;
     const staffIds = staff.filter(s => !(busy.get(s.id) ?? []).some(b => start < b.end && end + buffer > b.start)).map(s => s.id);

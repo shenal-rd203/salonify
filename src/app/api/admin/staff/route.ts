@@ -2,6 +2,7 @@ import { getCurrentAdmin, resolveAdminShop } from "@/lib/admin-auth";
 import { parseStaffPayload } from "@/lib/admin-settings";
 import { AvailabilityInputError } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import { revalidateShopCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -48,20 +49,27 @@ export async function POST(request: Request) {
               }
             : undefined,
         },
-        include: { services: { select: { serviceId: true } } },
+        include: {
+          services: { select: { serviceId: true } },
+          shop: { select: { slug: true } },
+        },
       });
       return {
-        id: staff.id,
-        name: staff.name,
-        title: staff.title,
-        avatarUrl: staff.avatarUrl,
-        displayOrder: staff.displayOrder,
-        isActive: staff.isActive,
-        serviceIds: staff.services.map((s) => s.serviceId),
+        slug: staff.shop.slug,
+        data: {
+          id: staff.id,
+          name: staff.name,
+          title: staff.title,
+          avatarUrl: staff.avatarUrl,
+          displayOrder: staff.displayOrder,
+          isActive: staff.isActive,
+          serviceIds: staff.services.map((s) => s.serviceId),
+        },
       };
     });
 
-    return Response.json(created, { status: 201, headers });
+    revalidateShopCache(created.slug);
+    return Response.json(created.data, { status: 201, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {
       return Response.json({ error: error.message }, { status: 400, headers });

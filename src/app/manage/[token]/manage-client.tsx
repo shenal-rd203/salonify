@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModifyCheck } from "@/lib/booking-manage";
+
+const SLOT_CACHE_TTL_MS = 45_000;
+const AVAILABILITY_BATCH_DAYS = 7;
 
 type Slot = { startTime: string; endTime: string; staffIds: string[] };
 
@@ -55,20 +58,26 @@ export default function ManageClient({
   const [selectedStaffId, setSelectedStaffId] = useState(appointment.staffId);
   const [selectedDate, setSelectedDate] = useState(shop.today);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
-  const [availability, setAvailability] = useState<{
-    key: string;
-    slots: Slot[];
-    error?: string;
-  } | null>(null);
+  const [slotCache, setSlotCache] = useState<
+    Record<string, { slots: Slot[]; fetchedAt: number }>
+  >({});
+  const [slotError, setSlotError] = useState<{ key: string; message: string } | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const slotCacheRef = useRef<Record<string, { slots: Slot[]; fetchedAt: number }>>({});
+  const inFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+  const refreshRef = useRef(0);
 
-  const dates = Array.from(
-    { length: Math.min(shop.maxAdvanceDays, 365) + 1 },
-    (_, i) => {
-      const d = new Date(`${shop.today}T12:00:00Z`);
-      d.setUTCDate(d.getUTCDate() + i);
-      return d.toISOString().slice(0, 10);
-    },
+  const dates = useMemo(
+    () =>
+      Array.from(
+        { length: Math.min(shop.maxAdvanceDays, 365) + 1 },
+        (_, i) => {
+          const d = new Date(`${shop.today}T12:00:00Z`);
+          d.setUTCDate(d.getUTCDate() + i);
+          return d.toISOString().slice(0, 10);
+        },
+      ),
+    [shop.today, shop.maxAdvanceDays],
   );
 
   const slotTime = (iso: string) =>
@@ -85,35 +94,98 @@ export default function ManageClient({
       timeStyle: "short",
     }).format(new Date(iso));
 
-  const availKey = JSON.stringify([selectedDate, selectedStaffId, refresh]);
-  const loadingSlots = availability?.key !== availKey;
+  const availKey = `${selectedStaffId}|${selectedDate}`;
+  const cachedEntry = slotCache[availKey];
+  const activeError =
+    slotError && slotError.key === availKey ? slotError.message : undefined;
+  const loadingSlots = !cachedEntry && !activeError;
+  const activeSlots = cachedEntry ? cachedEntry.slots : [];
+
+  const loadBatch = useCallback(
+    (targetDate: string, targetStaffId: string, force = false) => {
+      const dayKey = `${targetStaffId}|${targetDate}`;
+      const existing = slotCacheRef.current[dayKey];
+      const nowMs = Date.now();
+      if (
+        !force &&
+        existing &&
+        nowMs - existing.fetchedAt < SLOT_CACHE_TTL_MS
+      ) {
+        return;
+      }
+
+      const startIdx = dates.indexOf(targetDate);
+      const batchDays =
+        startIdx >= 0
+          ? Math.max(1, Math.min(AVAILABILITY_BATCH_DAYS, dates.length - startIdx))
+          : 1;
+      const batchKey = `${dayKey}|${batchDays}`;
+      if (!force && inFlightRef.current.has(batchKey)) return;
+
+      const query = new URLSearchParams({
+        date: targetDate,
+        days: String(batchDays),
+      });
+      if (targetStaffId) query.set("staffId", targetStaffId);
+
+      const promise = fetch(
+        `/api/bookings/manage/${encodeURIComponent(token)}/availability?${query}`,
+        { cache: "no-store" },
+      )
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error);
+          return data as { days?: Record<string, Slot[]>; slots?: Slot[] };
+        })
+        .then((data) => {
+          const fetchedAt = Date.now();
+          const updates: Record<string, { slots: Slot[]; fetchedAt: number }> = {};
+          if (data.days) {
+            for (const [d, daySlots] of Object.entries(data.days)) {
+              updates[`${targetStaffId}|${d}`] = {
+                slots: daySlots,
+                fetchedAt,
+              };
+            }
+          } else if (data.slots) {
+            updates[dayKey] = {
+              slots: data.slots,
+              fetchedAt,
+            };
+          }
+          slotCacheRef.current = { ...slotCacheRef.current, ...updates };
+          setSlotCache((prev) => ({ ...prev, ...updates }));
+          setSlotError((prev) => (prev?.key === dayKey ? null : prev));
+        })
+        .catch((e) => {
+          setSlotError({
+            key: dayKey,
+            message:
+              e instanceof Error
+                ? e.message
+                : "Could not load times. Please try again.",
+          });
+        })
+        .finally(() => {
+          inFlightRef.current.delete(batchKey);
+        });
+
+      inFlightRef.current.set(batchKey, promise);
+    },
+    [dates, token],
+  );
 
   useEffect(() => {
     if (!rescheduleOpen || !modifyState.allowed) return;
-    const controller = new AbortController();
-    const query = new URLSearchParams({ date: selectedDate });
-    if (selectedStaffId) query.set("staffId", selectedStaffId);
-    fetch(`/api/bookings/manage/${encodeURIComponent(token)}/availability?${query}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-        return data;
-      })
-      .then((data) => setAvailability({ key: availKey, slots: data.slots }))
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          setAvailability({
-            key: availKey,
-            slots: [],
-            error: e.message || "Could not load times. Please try again.",
-          });
-        }
-      });
-    return () => controller.abort();
-  }, [rescheduleOpen, modifyState.allowed, availKey, selectedDate, selectedStaffId, token]);
+    const isForced = refresh !== refreshRef.current;
+    refreshRef.current = refresh;
+    if (isForced) {
+      slotCacheRef.current = {};
+      setSlotCache({});
+      setSlotError(null);
+    }
+    loadBatch(selectedDate, selectedStaffId, isForced);
+  }, [rescheduleOpen, modifyState.allowed, selectedDate, selectedStaffId, refresh, loadBatch]);
 
   async function handleCancel() {
     setBusy(true);
@@ -172,11 +244,15 @@ export default function ManageClient({
       const data = await response.json();
       if (!response.ok) {
         if (response.status === 409) {
+          slotCacheRef.current = {};
+          setSlotCache({});
           setSelectedSlot(null);
           setRefresh((n) => n + 1);
         }
         throw new Error(data.error || "Could not reschedule appointment.");
       }
+      slotCacheRef.current = {};
+      setSlotCache({});
       setStartTime(data.startTime);
       setStaffId(data.staffId);
       setStaffName(data.staffName);
@@ -350,10 +426,19 @@ export default function ManageClient({
               </div>
               <div aria-live="polite" aria-busy={loadingSlots}>
                 {loadingSlots ? (
-                  <p className="empty-state">Finding available times…</p>
-                ) : availability?.error ? (
+                  <div className="availability-loading">
+                    <div className="time-grid-skeleton" aria-hidden="true">
+                      {Array.from({ length: 6 }, (_, i) => (
+                        <div key={i} className="skeleton-slot" />
+                      ))}
+                    </div>
+                    <p className="muted availability-caption">
+                      Finding available times…
+                    </p>
+                  </div>
+                ) : activeError ? (
                   <div className="empty-state">
-                    <p>{availability.error}</p>
+                    <p>{activeError}</p>
                     <button
                       type="button"
                       className="secondary"
@@ -362,9 +447,9 @@ export default function ManageClient({
                       Try again
                     </button>
                   </div>
-                ) : availability?.slots.length ? (
+                ) : activeSlots.length ? (
                   <div className="time-grid">
-                    {availability.slots.map((s) => (
+                    {activeSlots.map((s) => (
                       <button
                         type="button"
                         key={s.startTime}

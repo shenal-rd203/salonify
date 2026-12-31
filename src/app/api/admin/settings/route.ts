@@ -4,6 +4,7 @@ import { parseShopSettingsUpdate } from "@/lib/admin-settings";
 import { loadAdminSettings } from "@/lib/admin-settings-data";
 import { AvailabilityInputError } from "@/lib/availability";
 import { prisma } from "@/lib/prisma";
+import { revalidateShopCache } from "@/lib/shop-cache";
 
 export const runtime = "nodejs";
 
@@ -99,6 +100,7 @@ export async function PUT(request: Request) {
     });
 
     const updated = await loadAdminSettings(shopId);
+    if (updated) revalidateShopCache(updated.shop.slug);
     return Response.json(updated, { status: 200, headers });
   } catch (error) {
     if (error instanceof AvailabilityInputError || error instanceof SyntaxError) {

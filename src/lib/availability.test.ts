@@ -64,3 +64,22 @@ test('DST skips nonexistent times and preserves distinct repeated times', () => 
   assert.ok(fall.slots.some(s => s.startTime === '2026-11-01T05:00:00.000Z'));
   assert.ok(fall.slots.some(s => s.startTime === '2026-11-01T06:00:00.000Z'));
 });
+test('constant-offset fast path handles half-hour zones, multi-shift, and 24:00 closing exactly', () => {
+  const result = generateAvailability(fixture({
+    timeZone: 'Asia/Colombo',
+    settings: {
+      isBookingOpen: true, minNoticeHours: 0, maxAdvanceDays: 14, bufferMins: 10,
+      operatingHours: { monday: [{ open: '09:00', close: '10:00' }, { open: '23:00', close: '24:00' }] },
+    },
+  }));
+  assert.deepEqual(
+    result.slots.map(s => s.startTime),
+    [
+      '2026-09-07T03:30:00.000Z',
+      '2026-09-07T03:45:00.000Z',
+      '2026-09-07T17:30:00.000Z',
+      '2026-09-07T17:45:00.000Z',
+    ],
+  );
+  assert.equal(result.slots[3].endTime, '2026-09-07T18:15:00.000Z');
+});

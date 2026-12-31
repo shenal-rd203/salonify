@@ -924,6 +924,21 @@
 .confirmation .muted {
   overflow-wrap: anywhere;
 }
+.time-grid-skeleton {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.skeleton-slot {
+  height: 48px;
+  border-radius: 12px;
+  background: var(--border);
+  animation: booking-pulse 1.4s ease-in-out infinite;
+}
+.availability-caption {
+  text-align: center;
+  margin: 12px 0 0;
+}
 .skeleton-bar {
   height: 16px;
   border-radius: 8px;
@@ -943,7 +958,8 @@
 
 /* Breakpoints (mobile-first) */
 @media (min-width: 640px) {
-  .time-grid {
+  .time-grid,
+  .time-grid-skeleton {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
   }
