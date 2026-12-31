@@ -15,13 +15,18 @@ test("health endpoint reports db up and landing page renders responsively", asyn
   await page.goto("/");
   await expect(
     page.getByRole("heading", {
-      name: "Bookings on WhatsApp. Walk-ins in five seconds.",
+      name: /Your salon’s instant booking link\. Walk-ins in five seconds\./,
     }),
   ).toBeVisible();
   await expect(page.getByText("Create Next App")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Try Live Demo/ })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: /Open Admin Dashboard/ }),
+    page.getByRole("link", { name: /Build Your Salon Link/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Explore Live Demo/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Explore Demo Dashboard/ }),
   ).toBeVisible();
   expect(
     await page.evaluate(
